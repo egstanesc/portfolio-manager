@@ -118,7 +118,7 @@ interface AllocationRow {
 export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
   const router = useRouter();
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
-  const [lookbackYears, setLookbackYears] = useState<LookbackYears>(1);
+  const [lookbackYears, setLookbackYears] = useState<LookbackYears>(3);
   const [selectedHistorySymbol, setSelectedHistorySymbol] = useState<string | null>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [storageCanPersist, setStorageCanPersist] = useState(false);
