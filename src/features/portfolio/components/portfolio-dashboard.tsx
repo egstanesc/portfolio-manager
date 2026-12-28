@@ -17,15 +17,19 @@ import {
 import { Icons } from '@/components/icons';
 import PageContainer from '@/components/layout/page-container';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   ChartContainer,
   ChartTooltip,
@@ -65,14 +69,15 @@ import {
   getPositionQuote
 } from '../lib/analytics';
 import { portfolioStorageSchema } from '../schemas/position';
-import type {
-  LookbackYears,
-  PortfolioPosition,
-  PortfolioPriceHistory
-} from '../types';
+import type { LookbackYears, PortfolioPosition, PortfolioPriceHistory } from '../types';
 import { cn } from '@/lib/utils';
 
 const STORAGE_KEY = 'portfolio-manager:v1';
+const DEFAULT_POSITIONS: PortfolioPosition[] = [
+  { id: 'default-aapl', symbol: 'AAPL', quantity: 14.7, averageCost: 194.9, notes: '' },
+  { id: 'default-btc-usd', symbol: 'BTC-USD', quantity: 0.4, averageCost: 82138.3, notes: '' },
+  { id: 'default-gold', symbol: 'GOLD', quantity: 25.7, averageCost: 38.25, notes: '' }
+];
 const CURRENCY_FORMATTER = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -118,6 +123,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
   const [storageReady, setStorageReady] = useState(false);
   const [storageCanPersist, setStorageCanPersist] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPosition, setEditingPosition] = useState<PortfolioPosition>();
   const [isRefreshing, startRefresh] = useTransition();
@@ -125,13 +131,15 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = portfolioStorageSchema.safeParse(JSON.parse(saved));
         if (!parsed.success) {
           throw new Error('Saved portfolio data has an invalid format.');
         }
         setPositions(parsed.data.positions);
         setLookbackYears(parsed.data.lookbackYears);
+      } else {
+        setPositions(DEFAULT_POSITIONS);
       }
       setStorageCanPersist(true);
     } catch (error) {
@@ -246,8 +254,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
           targetWeight !== null && allPricesAvailable ? marketValue * targetWeight : null;
         const tradeValue =
           currentValue !== null && targetValue !== null ? targetValue - currentValue : null;
-        const tradeQuantity =
-          tradeValue !== null && quote ? tradeValue / quote.close : null;
+        const tradeQuantity = tradeValue !== null && quote ? tradeValue / quote.close : null;
 
         return {
           position,
@@ -273,9 +280,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
   const rebalanceSteps = allocationRows
     .filter(
       (row) =>
-        row.tradeValue !== null &&
-        row.tradeQuantity !== null &&
-        Math.abs(row.tradeValue) >= 1
+        row.tradeValue !== null && row.tradeQuantity !== null && Math.abs(row.tradeValue) >= 1
     )
     .toSorted((left, right) => {
       const leftIsBuy = (left.tradeValue ?? 0) > 0;
@@ -323,6 +328,13 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
     setStorageCanPersist(true);
   }
 
+  function resetPortfolio() {
+    setPositions([]);
+    setStorageError(null);
+    setStorageCanPersist(true);
+    setResetDialogOpen(false);
+  }
+
   function openAddDialog() {
     setEditingPosition(undefined);
     setDialogOpen(true);
@@ -356,6 +368,31 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
             >
               {isRefreshing ? 'Reloading files...' : 'Reload local prices'}
             </Button>
+            <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+              <AlertDialogTrigger
+                render={
+                  <Button variant='outline' disabled={!storageReady || positions.length === 0} />
+                }
+              >
+                <Icons.trash data-icon='inline-start' />
+                Reset portfolio
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Clear this portfolio?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This removes all saved holdings from this browser. Local price files and the
+                    selected history window will remain unchanged.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <Button variant='destructive' onClick={resetPortfolio}>
+                    Clear portfolio
+                  </Button>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <Button disabled={!storageReady} onClick={openAddDialog}>
               <Icons.add data-icon='inline-start' />
               Add investment
@@ -538,9 +575,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                             <div className='flex items-center justify-between gap-4 text-sm'>
                               <span className='font-medium'>{row.position.symbol}</span>
                               <span className='tabular-nums text-muted-foreground'>
-                                {row.targetWeight === null
-                                  ? '—'
-                                  : formatPercent(row.targetWeight)}
+                                {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
                               </span>
                             </div>
                             <Progress
@@ -552,10 +587,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                       </div>
                       <div className='rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground'>
                         {minimumVariance.observations} daily returns from{' '}
-                        {minimumVariance.startDate
-                          ? formatDate(minimumVariance.startDate)
-                          : '—'}{' '}
-                        to{' '}
+                        {minimumVariance.startDate ? formatDate(minimumVariance.startDate) : '—'} to{' '}
                         {minimumVariance.endDate ? formatDate(minimumVariance.endDate) : '—'}.
                         Historical risk is not a forecast.
                       </div>
@@ -740,8 +772,8 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                         <Alert>
                           <Icons.info />
                           <AlertDescription>
-                            Missing local history for {missingSymbols.join(', ')}. See the README
-                            to run the price updater, then reload local prices.
+                            Missing local history for {missingSymbols.join(', ')}. See the README to
+                            run the price updater, then reload local prices.
                           </AlertDescription>
                         </Alert>
                       )}
@@ -838,9 +870,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                               </span>
                               <span className='text-sm text-muted-foreground'>
                                 Approx. {formatCurrency(Math.abs(row.tradeValue ?? 0))} · target{' '}
-                                {row.targetWeight === null
-                                  ? '—'
-                                  : formatPercent(row.targetWeight)}
+                                {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
                               </span>
                             </div>
                             <Icons.arrowRight className='mt-1 size-4 text-muted-foreground' />
