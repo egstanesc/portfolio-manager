@@ -32,11 +32,12 @@ COPY . .
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Build-time env vars — override these with --build-arg or in compose.yml
-ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-ARG NEXT_PUBLIC_CLERK_SIGN_IN_URL=/auth/sign-in
-ARG NEXT_PUBLIC_CLERK_SIGN_UP_URL=/auth/sign-up
+# Public Sentry settings are embedded in the production bundles at build time.
 ARG NEXT_PUBLIC_SENTRY_DISABLED=true
+ARG NEXT_PUBLIC_SENTRY_DSN
+ARG NEXT_PUBLIC_SENTRY_ORG
+ARG NEXT_PUBLIC_SENTRY_PROJECT
+ARG NEXT_PUBLIC_APP_URL
 
 ENV BUILD_STANDALONE=true
 
@@ -58,8 +59,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Copy public assets
 COPY --from=builder --chown=node:node /app/public ./public
 
-# Create .next dir with correct permissions for prerender cache
-RUN mkdir .next && chown node:node .next
+# Create writable runtime cache and local-price mount points for the non-root user
+RUN mkdir -p .next data/prices && chown -R node:node .next data
 
 # Copy standalone output and static files
 COPY --from=builder --chown=node:node /app/.next/standalone ./

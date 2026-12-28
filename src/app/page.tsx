@@ -1,12 +1,9 @@
-import { auth } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
+import { PortfolioDashboard } from '@/features/portfolio/components/portfolio-dashboard';
+import { loadPortfolioPriceHistory } from '@/lib/portfolio-price-data';
+
+export const dynamic = 'force-dynamic';
 
 export default async function Page() {
-  const { userId } = await auth();
-
-  if (!userId) {
-    return redirect('/auth/sign-in');
-  } else {
-    redirect('/dashboard/overview');
-  }
+  const priceHistory = await loadPortfolioPriceHistory();
+  return <PortfolioDashboard priceHistory={priceHistory} />;
 }

@@ -29,6 +29,7 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@sentry/bun": "11.16.0",
     "@sentry/nextjs": "^11.16.0",
     "@shadcn/helpers": "^0.2.0",
     "@shadcn/react": "^0.3.1",

@@ -53,14 +53,6 @@ export const navGroups: NavGroup[] = [
         items: []
       },
       {
-        title: 'Teams',
-        url: '/dashboard/workspaces/team',
-        icon: 'teams',
-        isActive: false,
-        items: [],
-        access: { requireOrg: true }
-      },
-      {
         title: 'Product',
         url: '/dashboard/product',
         icon: 'product',
@@ -203,13 +195,8 @@ export const navGroups: NavGroup[] = [
             url: '/dashboard/billing',
             icon: 'billing',
             shortcut: ['b', 'b'],
-            access: { requireOrg: true }
-          },
-          {
-            title: 'Login',
-            shortcut: ['l', 'l'],
-            url: '/',
-            icon: 'login'
+            isActive: false,
+            items: []
           }
         ]
       }

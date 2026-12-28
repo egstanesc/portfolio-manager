@@ -11,6 +11,8 @@ interface UserAvatarProfileProps {
 }
 
 export function UserAvatarProfile({ className, showInfo = false, user }: UserAvatarProfileProps) {
+  const email = user?.emailAddresses[0]?.emailAddress;
+
   return (
     <div className='flex items-center gap-2'>
       <Avatar className={className}>
@@ -23,9 +25,7 @@ export function UserAvatarProfile({ className, showInfo = false, user }: UserAva
       {showInfo && (
         <div className='grid flex-1 text-left text-sm leading-tight'>
           <span className='truncate font-medium'>{user?.fullName || ''}</span>
-          <span className='text-muted-foreground truncate text-xs'>
-            {user?.emailAddresses[0].emailAddress || ''}
-          </span>
+          {email && <span className='text-muted-foreground truncate text-xs'>{email}</span>}
         </div>
       )}
     </div>

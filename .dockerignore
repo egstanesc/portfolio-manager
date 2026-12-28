@@ -30,6 +30,9 @@ __mocks__/
 .env.test
 .env.production.local
 
+# Local price data is supplied to the running container as a read-only mount
+/data/prices/
+
 # Docker files
 Dockerfile*
 .dockerignore

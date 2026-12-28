@@ -6,19 +6,19 @@ This file provides essential information for AI coding agents working on this pr
 
 ## Project Overview
 
-**Next.js Admin Dashboard Starter** is a production-ready admin dashboard template built with:
+**Portfolio Manager** is a local-first investment tracking app built with:
 
 - **Framework**: Next.js 16 (App Router)
 - **Language**: TypeScript 7
 - **Styling**: Tailwind CSS v4
 - **UI Components**: shadcn/ui (base-nova style, Base UI primitives)
-- **Authentication**: Clerk (with Organizations/Billing support)
+- **Authentication**: none; the portfolio is stored locally in the browser
 - **Error Tracking**: Sentry
 - **Charts**: Recharts
 - **Containerization**: Docker (Node.js & Bun Dockerfiles)
 - **Package Manager**: Bun (preferred) or npm
 
-The project follows a feature-based folder structure designed for scalability in SaaS applications, internal tools, and admin panels.
+The app has one page at `/`. Portfolio settings are stored in browser localStorage; market history is loaded from local CSV files in `data/prices/`.
 
 ---
 
@@ -53,20 +53,22 @@ The project follows a feature-based folder structure designed for scalability in
 
 ### Authentication & Authorization
 
-- Clerk for authentication and user management
-- Clerk Organizations for multi-tenant workspaces
-- Clerk Billing for subscription management (B2B)
-- Client-side RBAC for navigation visibility
+- No authentication is configured or required.
+- Do not add server-side APIs for portfolio settings; the current app stores them in browser localStorage.
+
+### Portfolio Data
+
+- Portfolio types and storage validation: `src/features/portfolio/types.ts` and `schemas/position.ts`
+- Price history and risk calculations: `src/features/portfolio/lib/analytics.ts`
+- Local CSV reader: `src/lib/portfolio-price-data.ts`
+- Manual price downloader: `scripts/update_portfolio_prices.py`
+- Local price files in `data/prices/` are ignored by Git.
 
 ### Data & APIs
 
 - TanStack Table for data tables
-- TanStack React Query for data fetching and mutations
 - Recharts for analytics/charts
-- API layer per feature (`api/types.ts`, `api/data.ts` on the server, `api/service.ts` in the browser, `api/queries.ts`)
-- Route handlers at `src/app/api/` are the browser's API; they call the feature's `data.ts`
-- Mock data in `src/constants/mock-api*.ts` (default, used only by `data.ts`)
-- API client utility in `src/lib/api-client.ts` (browser `fetch` wrapper for `/api/*`)
+- No market data API is called by the app; refresh prices with the local script and reload `/`.
 
 ### Development Tools
 
@@ -82,91 +84,18 @@ The project follows a feature-based folder structure designed for scalability in
 ```
 /src
 ├── app/                    # Next.js App Router
-│   ├── auth/              # Authentication routes (sign-in, sign-up)
-│   ├── dashboard/         # Dashboard routes
-│   │   ├── overview/      # Parallel routes (@area_stats, @bar_stats, etc.)
-│   │   ├── product/       # Product management pages
-│   │   ├── kanban/        # Kanban board page
-│   │   ├── chat/          # Messaging page
-│   │   ├── ai-chat/       # AI chat streaming demo
-│   │   ├── notifications/ # Notifications page
-│   │   ├── settings/      # Settings: profile, account, appearance, notifications
-│   │   ├── workspaces/    # Organization management
-│   │   ├── billing/       # Subscription billing
-│   │   ├── exclusive/     # Pro plan feature example
-│   │   └── profile/       # User profile
-│   ├── api/               # API routes (if any)
-│   ├── layout.tsx         # Root layout with providers
-│   ├── page.tsx           # Landing page
+│   ├── page.tsx           # The portfolio manager screen
+│   ├── layout.tsx         # Root layout and providers
 │   ├── global-error.tsx   # Global error boundary
 │   └── not-found.tsx      # 404 page
 │
-├── components/
-│   ├── ui/                # shadcn/ui components (50+ components)
-│   ├── layout/            # Layout components (sidebar, header, etc.)
-│   ├── forms/             # Field components (shadcn TanStack Form anatomy) + demos
-│   ├── themes/            # Theme system components
-│   ├── kbar/              # Command+K search bar
-│   ├── icons.tsx          # Icon registry
-│   └── ...
-│
-├── features/              # Feature-based modules
-│   ├── auth/              # Authentication components
-│   ├── overview/          # Dashboard analytics
-│   ├── products/          # Product management (React Query + nuqs)
-│   │   ├── api/
-│   │   │   ├── types.ts   # Type contract (response shapes, filters, payloads)
-│   │   │   ├── data.ts    # Server-only data access (swap for your backend)
-│   │   │   ├── service.ts # Browser calls to /api/products
-│   │   │   └── queries.ts # entityQueries (reads) + entityMutations (writes)
-│   │   ├── components/    # Listing, form, table components
-│   │   ├── schemas/       # Zod schemas
-│   │   └── constants/     # Filter options
-│   ├── users/             # User management (React Query + nuqs)
-│   │   ├── api/           # Same pattern: types.ts, data.ts, service.ts, queries.ts
-│   │   └── components/    # Listing, table components
-│   ├── react-query-demo/  # React Query showcase (Pokemon API)
-│   ├── kanban/            # Kanban board with dnd-kit
-│   ├── chat/              # Messaging UI (conversations, bubbles, composer)
-│   ├── ai-chat/           # Scripted useChat streaming demo
-│   ├── notifications/     # Notification center & store
-│   ├── settings/          # Settings forms (demo data, no backend)
-│   └── profile/           # Profile management
-│
-├── config/                # Configuration files
-│   ├── nav-config.ts      # Navigation with RBAC
-│   └── ...
-│
-├── hooks/                 # Custom React hooks
-│   ├── use-nav.ts         # RBAC navigation filtering
-│   ├── use-data-table.ts  # Data table state
-│   └── ...
-│
-├── lib/                   # Utility functions
-│   ├── utils.ts           # cn() and formatters
-│   ├── searchparams.ts    # Search param utilities
-│   └── ...
-│
-├── types/                 # TypeScript type definitions
-│   └── index.ts           # Core types (NavItem, etc.)
-│
-└── styles/                # Global styles
-    ├── globals.css        # Tailwind imports + view transitions
-    ├── theme.css          # Theme imports
-    └── themes/            # Individual theme files
+├── components/             # Shared shadcn/ui, form, theme, and icon components
+├── features/portfolio/     # Portfolio dashboard, form, schemas, types, and analytics
+├── lib/                    # Shared utilities and local price file reader
+└── styles/                 # Global CSS and theme files
 
-/docs                      # Documentation
-│   ├── clerk_setup.md     # Clerk configuration guide
-│   ├── nav-rbac.md        # Navigation RBAC documentation
-│   └── themes.md          # Theme customization guide
-
-/scripts                   # Dev tooling
-    ├── cleanup.js         # Feature removal, run via `bun run cleanup` (templates in cleanup-templates/, typechecked)
-    └── cleanup-templates/ # Replacement files cleanup.js copies into the repo
-
-Dockerfile                 # Node.js production Dockerfile
-Dockerfile.bun             # Bun production Dockerfile
-.dockerignore              # Docker build exclusions
+scripts/update_portfolio_prices.py # Manually download CSV history
+data/prices/                       # Local price files (Git-ignored)
 ```
 
 ---
@@ -215,20 +144,9 @@ For an intentional exception, disable the rule next to the code and give a reaso
 
 ## Environment Configuration
 
-Copy `env.example.txt` to `.env.local` and configure:
+Copy `env.example.txt` to `.env.local` only when configuring optional services:
 
-### Required for Authentication (Clerk)
-
-```env
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_...
-CLERK_SECRET_KEY=sk_...
-
-# Redirect URLs
-NEXT_PUBLIC_CLERK_SIGN_IN_URL="/auth/sign-in"
-NEXT_PUBLIC_CLERK_SIGN_UP_URL="/auth/sign-up"
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL="/dashboard/overview"
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL="/dashboard/overview"
-```
+The app requires no authentication environment variables. `/` loads the portfolio manager.
 
 ### Optional for Error Tracking (Sentry)
 
@@ -239,8 +157,6 @@ NEXT_PUBLIC_SENTRY_PROJECT=your-project
 SENTRY_AUTH_TOKEN=sntrys_...
 NEXT_PUBLIC_SENTRY_DISABLED="false"  # Set to "true" to disable in dev
 ```
-
-**Note**: Clerk supports "keyless mode" — run `npx clerk@latest init` to provision a development instance in seconds (no account needed; keys are written to `.env.local`).
 
 ---
 
@@ -352,66 +268,13 @@ export const navGroups: NavGroup[] = [
 
 ### Client-Side Filtering
 
-The `useFilteredNavItems()` hook in `src/hooks/use-nav.ts` filters navigation client-side using Clerk's `useOrganization()` and `useUser()` hooks. This is for UX only - actual security checks must happen server-side.
+In the current public mode, `useFilteredNavItems()` and `useFilteredNavGroups()` return all configured items without applying RBAC. Do not treat navigation visibility as authorization.
 
 ---
 
 ## Authentication Patterns
 
-### Protected Routes
-
-Route protection is resource-based (Clerk's recommended pattern): `src/proxy.ts` runs a bare `clerkMiddleware()` to attach the auth context, and every dashboard `layout`/`page` and API route handler performs its own check.
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-
-export default async function Page() {
-  await auth.protect(); // redirects signed-out users to sign-in
-  // ...
-}
-```
-
-API route handlers return 401 instead of redirecting:
-
-```tsx
-const { userId } = await auth();
-if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-```
-
-Pages that require an organization:
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
-
-export default async function Page() {
-  await auth.protect();
-  const { orgId } = await auth();
-  if (!orgId) redirect('/dashboard/workspaces');
-  // ...
-}
-```
-
-### Plan/Feature Protection
-
-Use Clerk's `<Show>` component for client-side:
-
-```tsx
-import { Show } from '@clerk/nextjs';
-
-<Show when={{ plan: 'pro' }} fallback={<UpgradePrompt />}>
-  <PremiumContent />
-</Show>;
-```
-
-Use `has()` function for server-side checks:
-
-```tsx
-import { auth } from '@clerk/nextjs/server';
-
-const { has } = await auth();
-const hasFeature = has({ feature: 'premium_access' });
-```
+Authentication is not part of the current app. The only application page is `/`; portfolio settings live in browser localStorage, and price history is read by the server from local CSV files. The Clerk setup guide is optional reference material for a future re-integration.
 
 ---
 
@@ -427,7 +290,7 @@ src/features/<name>/api/
   data.ts       ← Server-only data access (the ONE file to swap for your backend)
   service.ts    ← Browser calls to this app's route handlers (/api/<name>)
   queries.ts    ← entityQueries (keys + queryOptions) and entityMutations (mutationOptions)
-src/app/api/<name>/route.ts   ← Route handlers: check auth, call data.ts
+src/app/api/<name>/route.ts   ← Route handlers: call data.ts; add authorization before private data
 ```
 
 Requests flow like this:
@@ -443,7 +306,7 @@ This is TanStack's official [Next.js optimistic updates example](https://github.
 | --------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
 | `types.ts`      | Data shapes                                                                                                  | Logic                              |
 | `data.ts`       | How the server gets data (mock, ORM, external API with a token). Starts with `import 'server-only'`          | React, TanStack Query, UI          |
-| route handlers  | Auth check, request parsing, status codes                                                                    | Data access logic (call `data.ts`) |
+| route handlers  | Request parsing and status codes; add authorization before using private data                                | Data access logic (call `data.ts`) |
 | `service.ts`    | Browser `fetch` calls to `/api/<name>` via `apiClient`                                                       | Tokens, secrets, database clients  |
 | `queries.ts`    | What the cache knows: query keys, `queryOptions` (key + browser fetcher), `mutationOptions` (**`mutationFn` only**) | Callbacks, invalidation, toasts    |
 | Component       | What happens after a mutation: invalidation, toast, navigation, closing dialogs                             | Fetch logic                        |
@@ -470,7 +333,7 @@ void queryClient
 | **ORM** (Prisma/Drizzle/Supabase)            | `return db.query.products.findMany({ ... })`                                                           |
 | **External API with a token** (Laravel/Go/…) | `fetch` your backend with an `Authorization: Bearer <token>` header (example in the `data.ts` header comment) |
 
-**Auth tokens:** the browser only talks to this app, so Clerk's session cookie authenticates `/api/*` (same-origin requests need no token code, per [Clerk's docs](https://clerk.com/docs/guides/development/making-requests)). `data.ts` attaches the backend token on the server: with Clerk, `const { getToken } = await auth(); const token = await getToken();`. With your own backend's login, keep its token in an HttpOnly cookie and read it in `data.ts` with `(await cookies()).get('<name>')`, so browser JavaScript never sees it. Either way, browser code never handles tokens.
+**Auth tokens:** API routes are public in the current configuration. Before using private data, add server-side authorization; when integrating a backend token, keep it server-side in `data.ts` and never expose it to browser code.
 
 **Don't use Server Actions as a `queryFn`.** TanStack advises against it (Next runs a client's actions one at a time, always as POST). They're fine as a `mutationFn`.
 
@@ -610,10 +473,8 @@ NEXT_PUBLIC_SENTRY_DISABLED="true"
 ### Error Boundaries
 
 - `global-error.tsx` - Catches errors in the root layout itself, reports to Sentry
-- `app/error.tsx` / `app/dashboard/error.tsx` - Page errors; the dashboard one keeps the sidebar and header, shows the error digest and retries with `router.refresh()` + `reset()`
-- `app/not-found.tsx` / `app/dashboard/not-found.tsx` - 404s; `app/dashboard/[...rest]` sends unknown dashboard URLs to the in-shell 404
-- Parallel route `error.tsx` files for specific sections
-- Full-page states (404, 500, 403, maintenance) are presets in `src/components/status-states.tsx` on top of `StatusPage`; empty lists use shadcn's `Empty` (`src/components/ui/empty.tsx`). All of them are on `/dashboard/elements/states`
+- `app/error.tsx`, `app/global-error.tsx`, and `app/not-found.tsx` provide the active route's error and not-found states
+- Full-page status presets remain reusable components; empty portfolio states use shadcn's `Empty` (`src/components/ui/empty.tsx`)
 
 ---
 
@@ -638,37 +499,12 @@ Recommended test locations:
 
 ## Deployment
 
-Canonical guide: [docs/deployment.md](./docs/deployment.md) (Vercel, production environment variables, Docker).
+Canonical guide: [docs/deployment.md](./docs/deployment.md) (production checks, environment variables, Docker, and local price file requirements).
 
-### Vercel (Recommended)
-
-1. Connect repository to Vercel
-2. Add environment variables in dashboard
-3. Deploy
-
-### Environment Variables for Production
-
-Ensure these are set in your deployment platform:
-
-- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
-- `CLERK_SECRET_KEY`
-- All `NEXT_PUBLIC_*` variables for client-side access
-- `SENTRY_*` variables if using error tracking
-
-### Docker
-
-Production-ready Dockerfiles are included:
-
-- `Dockerfile` — Node.js-based
-- `Dockerfile.bun` — Bun-based
-
-Both use `output: 'standalone'` in `next.config.ts`. Pass `NEXT_PUBLIC_*` vars as `--build-arg` at build time, and runtime secrets via `-e` at run time.
-
-### Build Considerations
-
-- Output: `standalone` (optimized for Docker/self-hosting)
-- Images: Configured for `api.slingacademy.com`, `img.clerk.com`, `clerk.com`
-- Sentry source maps uploaded automatically in CI
+- The app requires no authentication variables; positions stay in each visitor's browser localStorage.
+- `data/prices/` is Git-ignored and should be mounted read-only into self-hosted Docker containers, not copied into the image.
+- `Dockerfile` and `Dockerfile.bun` build standalone output and run as non-root.
+- Set public Sentry configuration at build time; never put Sentry auth tokens in image args or browser variables.
 
 ---
 
@@ -757,9 +593,9 @@ export const Icons = {
 | Text formatting | `bold`, `italic`, `underline`, `text`                                         |
 | Data / Charts   | `trendingUp`, `trendingDown`, `eyeOff`, `adjustments`                         |
 
-### Icon Showcase Page
+### Icon Registry
 
-Browse all available icons at `/dashboard/elements/icons` — a searchable grid of every icon in the registry.
+All available icons are registered in `src/components/icons.tsx`.
 
 ### Why This Pattern?
 
@@ -776,7 +612,7 @@ Browse all available icons at `/dashboard/elements/icons` — a searchable grid 
 
 1. Create `src/features/<name>/api/types.ts` — response types, filter types, mutation payloads
 2. Create `src/features/<name>/api/data.ts`: `import 'server-only'` + data access functions (mock by default)
-3. Create route handlers in `src/app/api/<name>/` (`route.ts`, `[id]/route.ts`): check auth, call `data.ts`
+3. Create route handlers in `src/app/api/<name>/` (`route.ts`, `[id]/route.ts`): call `data.ts`; add authorization before private data
 4. Create `src/features/<name>/api/service.ts`: browser calls to `/api/<name>` via `apiClient`
 5. Create `src/features/<name>/api/queries.ts`: `<name>Queries` (keys + `queryOptions`) and `<name>Mutations` (`mutationOptions`, `mutationFn` only)
 6. Create page route: `src/app/dashboard/<name>/page.tsx` (prefetch with the `data.ts` function as `queryFn`)
@@ -811,10 +647,9 @@ See "Theming System" section above or `docs/themes.md`.
 - Ensure using Tailwind CSS v4 syntax (`@import 'tailwindcss'`)
 - Check `postcss.config.js` uses `@tailwindcss/postcss`
 
-**Clerk keyless mode popup**
+**Clerk setup (optional re-integration)**
 
-- Run `npx clerk@latest init` to provision a dev instance in seconds (no account needed)
-- It writes keys to `.env.local`; later you can claim application or set env variables
+- Clerk is not active in the current public mode. To add authentication, restore the provider, request guards, and environment setup described in `docs/clerk_setup.md`.
 
 **Theme not applying**
 

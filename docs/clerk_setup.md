@@ -1,6 +1,6 @@
 # Clerk Setup Guide
 
-This guide covers the setup and configuration of Clerk features used in this starter template.
+Authentication is disabled in the current app; dashboard and mock API routes are public. This guide is optional reference material for re-integrating Clerk, not a requirement for running the dashboard.
 
 ## Clerk Scopes Required
 
