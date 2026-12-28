@@ -1,4 +1,4 @@
-# Portfolio Manager
+# Allocatr
 
 A single-screen, local-first portfolio tracker built with Next.js, TypeScript, shadcn/ui, and Recharts. No account or login is required.
 

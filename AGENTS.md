@@ -6,7 +6,7 @@ This file provides essential information for AI coding agents working on this pr
 
 ## Project Overview
 
-**Portfolio Manager** is a local-first investment tracking app built with:
+**Allocatr** is a local-first investment tracking app built with:
 
 - **Framework**: Next.js 16 (App Router)
 - **Language**: TypeScript 7

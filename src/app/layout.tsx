@@ -20,19 +20,20 @@ export const metadata: Metadata = {
     ? { metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL) }
     : {}),
   title: {
-    default: 'Portfolio Manager',
-    template: '%s | Portfolio Manager'
+    default: 'Allocatr',
+    template: '%s | Allocatr'
   },
   description: 'A local-first portfolio tracker with historical prices and risk-based allocation.',
   openGraph: {
-    title: 'Portfolio Manager',
-    description: 'A local-first portfolio tracker with historical prices and risk-based allocation.',
-    siteName: 'Portfolio Manager',
+    title: 'Allocatr',
+    description:
+      'A local-first portfolio tracker with historical prices and risk-based allocation.',
+    siteName: 'Allocatr',
     type: 'website'
   },
   twitter: {
     card: 'summary',
-    title: 'Portfolio Manager',
+    title: 'Allocatr',
     description: 'A local-first portfolio tracker with historical prices and risk-based allocation.'
   }
 };
