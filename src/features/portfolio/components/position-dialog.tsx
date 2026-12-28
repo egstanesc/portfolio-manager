@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,6 +19,7 @@ interface PositionDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   position?: PortfolioPosition;
+  availableSymbols: string[];
   onSave: (position: PortfolioPosition) => boolean;
 }
 
@@ -25,8 +27,29 @@ export function PositionDialog({
   open,
   onOpenChange,
   position,
+  availableSymbols,
   onSave
 }: PositionDialogProps) {
+  const formSchema = useMemo(
+    () =>
+      positionFormSchema.superRefine(({ symbol }, context) => {
+        const normalizedSymbol = symbol.trim().toUpperCase();
+        const isUnchangedPositionSymbol = normalizedSymbol === position?.symbol;
+
+        if (
+          normalizedSymbol &&
+          !availableSymbols.includes(normalizedSymbol) &&
+          !isUnchangedPositionSymbol
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['symbol'],
+            message: 'Download local price history for this symbol before adding it.'
+          });
+        }
+      }),
+    [availableSymbols, position?.symbol]
+  );
   const form = useAppForm({
     defaultValues: {
       symbol: position?.symbol ?? '',
@@ -34,7 +57,7 @@ export function PositionDialog({
       averageCost: position?.averageCost,
       notes: position?.notes ?? ''
     } as PositionFormValues,
-    validators: { onSubmit: positionFormSchema },
+    validators: { onSubmit: formSchema },
     onSubmit: ({ value }) => {
       const saved = onSave({
         id: position?.id ?? crypto.randomUUID(),
@@ -84,7 +107,11 @@ export function PositionDialog({
                     label='Symbol'
                     required
                     placeholder='BTC or BTC-USD'
-                    description='Match the symbol used for local price files.'
+                    description={
+                      availableSymbols.length > 0
+                        ? `Downloaded symbols: ${availableSymbols.join(', ')}.`
+                        : 'No local price history has been downloaded yet.'
+                    }
                   />
                 )}
               />
@@ -117,11 +144,7 @@ export function PositionDialog({
               <form.AppField
                 name='notes'
                 children={(field) => (
-                  <field.TextField
-                    label='Notes'
-                    placeholder='Optional'
-                    maxLength={200}
-                  />
+                  <field.TextField label='Notes' placeholder='Optional' maxLength={200} />
                 )}
               />
             </div>

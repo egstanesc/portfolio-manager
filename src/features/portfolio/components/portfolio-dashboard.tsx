@@ -301,6 +301,14 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
     }));
 
   function savePosition(position: PortfolioPosition): boolean {
+    const isUnchangedMissingSymbol = positions.some(
+      (item) => item.id === position.id && item.symbol === position.symbol
+    );
+    if (!priceHistory[position.symbol]?.length && !isUnchangedMissingSymbol) {
+      toast.error(`Download local price history for ${position.symbol} before adding it.`);
+      return false;
+    }
+
     const duplicateSymbol = positions.some(
       (item) => item.symbol === position.symbol && item.id !== position.id
     );
@@ -1076,6 +1084,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
             }
           }}
           position={editingPosition}
+          availableSymbols={availableHistorySymbols}
           onSave={savePosition}
         />
       </PageContainer>
