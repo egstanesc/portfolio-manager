@@ -993,11 +993,11 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
               </CardContent>
             </Card>
 
-            <section className='grid gap-4 xl:grid-cols-2'>
+            <section className='grid gap-4 xl:grid-cols-[minmax(0,1.42fr)_minmax(20rem,1fr)]'>
               <Card>
                 <CardHeader>
                   <CardTitle>Current vs minimum-variance target</CardTitle>
-                  <CardDescription>Bar = today. Marker = target.</CardDescription>
+                  <CardDescription>Bar = today. White marker = target.</CardDescription>
                 </CardHeader>
                 <CardContent className='flex flex-col gap-5'>
                   {minimumVariance.unavailableReason ? (
@@ -1009,6 +1009,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                       {allocationRows.map((row, index) => {
                         const driftPoints = row.drift === null ? null : Math.abs(row.drift) * 100;
                         const target = Math.min(100, Math.max(0, (row.targetWeight ?? 0) * 100));
+                        const isUnderTarget = row.drift !== null && row.drift < 0;
                         return (
                           <div key={row.position.id} className='flex flex-col gap-2'>
                             <div className='flex flex-wrap items-center justify-between gap-2 text-sm'>
@@ -1021,14 +1022,13 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                   <Badge
                                     variant='secondary'
                                     className={cn(
-                                      'ml-1',
-                                      row.drift !== null && row.drift < 0
-                                        ? 'text-primary'
-                                        : 'text-destructive'
+                                      'ml-1 rounded-full px-3 py-1 font-medium',
+                                      isUnderTarget
+                                        ? 'bg-chart-2/10 text-chart-2'
+                                        : 'bg-chart-1/10 text-chart-1'
                                     )}
                                   >
-                                    {row.drift !== null && row.drift < 0 ? 'Under' : 'Over'}{' '}
-                                    {driftPoints.toFixed(1)} pp
+                                    {isUnderTarget ? 'Under' : 'Over'} {driftPoints.toFixed(1)} pp
                                   </Badge>
                                 )}
                               </span>
@@ -1038,14 +1038,14 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                 aria-label={`${row.position.symbol} current weight`}
                                 value={(row.actualWeight ?? 0) * 100}
                                 className={cn(
-                                  '[&_[data-slot=progress-track]]:h-2.5',
+                                  '[&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:bg-muted',
                                   progressColorClasses[index % progressColorClasses.length]
                                 )}
                               />
                               {row.targetWeight !== null && (
                                 <span
                                   aria-hidden='true'
-                                  className='absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-background bg-foreground shadow'
+                                  className='absolute top-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground shadow'
                                   style={{ left: `${target}%` }}
                                 />
                               )}
@@ -1082,7 +1082,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                       No trades of at least $1 are needed to reach the estimated target.
                     </p>
                   ) : (
-                    <ItemGroup>
+                    <ItemGroup className='gap-3'>
                       {rebalanceSteps.map((row) => {
                         const isBuy = row.tradeValue !== null && row.tradeValue > 0;
                         const quote = quoteBySymbol.get(row.position.symbol);
@@ -1093,16 +1093,27 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                           !isBuy &&
                           Math.abs((row.tradeQuantity ?? 0) - row.position.quantity) < 1e-8;
                         return (
-                          <Item key={row.position.id} variant='outline'>
-                            <Badge variant={isBuy ? 'secondary' : 'outline'}>
+                          <Item key={row.position.id} variant='outline' className='gap-4 px-4 py-3'>
+                            <Badge
+                              variant='secondary'
+                              className={cn(
+                                'min-w-14 justify-center rounded-md px-3 py-1 font-semibold',
+                                isBuy ? 'bg-chart-2/10 text-chart-2' : 'bg-chart-1/10 text-chart-1'
+                              )}
+                            >
                               {isBuy ? 'BUY' : 'SELL'}
                             </Badge>
-                            <ItemContent>
-                              <ItemTitle>
+                            <ItemContent className='min-w-0'>
+                              <ItemTitle className='whitespace-nowrap text-base font-semibold'>
                                 {formatTradeQuantity(Math.abs(row.tradeQuantity ?? 0))}{' '}
                                 {row.position.symbol}
                               </ItemTitle>
-                              <ItemDescription>
+                              <ItemDescription
+                                className={cn(
+                                  'line-clamp-none',
+                                  isBuy && isStaleQuote ? 'text-chart-1' : undefined
+                                )}
+                              >
                                 {isBuy && isStaleQuote && quote
                                   ? `Priced ${formatShortDate(quote.date)}, check first`
                                   : sellsWholePosition
@@ -1112,7 +1123,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                       : 'Sell part of this holding'}
                               </ItemDescription>
                             </ItemContent>
-                            <span className='ml-auto font-semibold tabular-nums'>
+                            <span className='ml-auto shrink-0 text-base font-semibold tabular-nums'>
                               {formatCurrency(Math.abs(row.tradeValue ?? 0))}
                             </span>
                           </Item>
@@ -1120,9 +1131,8 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                       })}
                     </ItemGroup>
                   )}
-                  <Alert>
-                    <Icons.info />
-                    <AlertDescription>
+                  <Alert className='rounded-xl border-transparent bg-muted/50 px-4 py-3 text-muted-foreground'>
+                    <AlertDescription className='text-sm leading-relaxed'>
                       Estimates exclude fees, taxes, slippage, and minimum trade sizes. Review
                       before placing any order.
                     </AlertDescription>
