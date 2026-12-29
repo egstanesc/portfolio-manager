@@ -4,28 +4,19 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ReferenceLine,
-  XAxis,
-  YAxis
-} from 'recharts';
+import { Area, AreaChart, CartesianGrid, Pie, PieChart, XAxis, YAxis } from 'recharts';
 import { Icons } from '@/components/icons';
 import PageContainer from '@/components/layout/page-container';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger
+  AlertDialogTitle
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,17 +34,17 @@ import {
   EmptyMedia,
   EmptyTitle
 } from '@/components/ui/empty';
-import { Progress } from '@/components/ui/progress';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu';
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -62,7 +53,11 @@ import {
   TableHeader,
   TableRow
 } from '@/components/ui/table';
-import { PositionDialog } from './position-dialog';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { PositionSheet } from './position-sheet';
 import {
   getMinimumVarianceAllocation,
   getPortfolioHistory,
@@ -70,7 +65,6 @@ import {
 } from '../lib/analytics';
 import { portfolioStorageSchema } from '../schemas/position';
 import type { LookbackYears, PortfolioPosition, PortfolioPriceHistory } from '../types';
-import { cn } from '@/lib/utils';
 
 const STORAGE_KEY = 'portfolio-manager:v1';
 const DEFAULT_POSITIONS: PortfolioPosition[] = [
@@ -86,20 +80,24 @@ const CURRENCY_FORMATTER = new Intl.NumberFormat('en-US', {
 const UNIT_PRICE_FORMATTER = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
-  maximumFractionDigits: 6
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
 });
-const QUANTITY_FORMATTER = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 8
-});
+const QUANTITY_FORMATTER = new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 });
+const TRADE_QUANTITY_FORMATTER = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 const portfolioChartConfig = {
   value: { label: 'Portfolio value', color: 'var(--chart-1)' }
 } satisfies ChartConfig;
-const driftChartConfig = {
-  drift: { label: 'Weight drift', color: 'var(--chart-1)' }
+const allocationChartConfig = {
+  value: { label: 'Value', color: 'var(--chart-1)' }
 } satisfies ChartConfig;
-const symbolPriceChartConfig = {
-  close: { label: 'Daily close', color: 'var(--chart-1)' }
-} satisfies ChartConfig;
+const progressColorClasses = [
+  '[&_[data-slot=progress-indicator]]:bg-chart-1',
+  '[&_[data-slot=progress-indicator]]:bg-chart-2',
+  '[&_[data-slot=progress-indicator]]:bg-chart-3',
+  '[&_[data-slot=progress-indicator]]:bg-chart-4',
+  '[&_[data-slot=progress-indicator]]:bg-chart-5'
+] as const;
 
 interface PortfolioDashboardProps {
   priceHistory: PortfolioPriceHistory;
@@ -115,17 +113,24 @@ interface AllocationRow {
   tradeQuantity: number | null;
 }
 
+interface HistoryValue {
+  date: string;
+  value: number;
+}
+
 export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
   const router = useRouter();
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [lookbackYears, setLookbackYears] = useState<LookbackYears>(3);
-  const [selectedHistorySymbol, setSelectedHistorySymbol] = useState<string | null>(null);
+  const [selectedPerformance, setSelectedPerformance] = useState('portfolio');
   const [storageReady, setStorageReady] = useState(false);
   const [storageCanPersist, setStorageCanPersist] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [positionSheetOpen, setPositionSheetOpen] = useState(false);
   const [editingPosition, setEditingPosition] = useState<PortfolioPosition>();
+  const [deletingPosition, setDeletingPosition] = useState<PortfolioPosition>();
   const [isRefreshing, startRefresh] = useTransition();
 
   useEffect(() => {
@@ -136,6 +141,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
         if (!parsed.success) {
           throw new Error('Saved portfolio data has an invalid format.');
         }
+        // oxlint-disable-next-line react/set-state-in-effect -- hydrate browser storage after the server-rendered shell
         setPositions(parsed.data.positions);
         setLookbackYears(parsed.data.lookbackYears);
       } else {
@@ -161,6 +167,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
         STORAGE_KEY,
         JSON.stringify({ version: 1, positions, lookbackYears })
       );
+      // oxlint-disable-next-line react/set-state-in-effect -- reflect the localStorage write outcome
       setStorageError(null);
     } catch (error) {
       setStorageCanPersist(false);
@@ -192,7 +199,6 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
     positions.length > 0 &&
     positions.every((position) => Boolean(quoteBySymbol.get(position.symbol)));
   const unrealizedGain = allPricesAvailable ? marketValue - costBasis : null;
-
   const minimumVariance = useMemo(
     () => getMinimumVarianceAllocation(positions, priceHistory, lookbackYears),
     [positions, priceHistory, lookbackYears]
@@ -208,35 +214,6 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
         .toSorted(),
     [priceHistory]
   );
-  const selectedPriceHistory = useMemo(
-    () =>
-      selectedHistorySymbol
-        ? (priceHistory[selectedHistorySymbol] ?? []).toSorted((left, right) =>
-            left.date.localeCompare(right.date)
-          )
-        : [],
-    [priceHistory, selectedHistorySymbol]
-  );
-  const selectedPriceTimestampByDate = useMemo(
-    () =>
-      new Map(
-        selectedPriceHistory.map((point) => [
-          point.date,
-          point.timestamp ?? `${point.date}T00:00:00.000Z`
-        ])
-      ),
-    [selectedPriceHistory]
-  );
-  const yearTicks = useMemo(() => {
-    const datesByYear = new Map<string, string[]>();
-    for (const point of selectedPriceHistory) {
-      const year = point.date.slice(0, 4);
-      const dates = datesByYear.get(year) ?? [];
-      dates.push(point.date);
-      datesByYear.set(year, dates);
-    }
-    return [...datesByYear.values()].map((dates) => dates[Math.floor(dates.length / 2)]);
-  }, [selectedPriceHistory]);
 
   const allocationRows = useMemo<AllocationRow[]>(() => {
     return positions
@@ -290,17 +267,43 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
       }
       return Math.abs(right.tradeValue ?? 0) - Math.abs(left.tradeValue ?? 0);
     });
-  const driftChartData = allocationRows
-    .filter(
-      (row): row is AllocationRow & { actualWeight: number; targetWeight: number } =>
-        row.actualWeight !== null && row.targetWeight !== null
-    )
-    .map((row) => ({
+  const estimatedCashShortfall = Math.max(
+    0,
+    allocationRows.reduce((cash, row) => cash + (row.tradeValue ?? 0), 0)
+  );
+  const performanceData = useMemo<HistoryValue[]>(() => {
+    if (selectedPerformance === 'portfolio') {
+      return portfolioHistory;
+    }
+
+    const position = positions.find((item) => item.symbol === selectedPerformance);
+    const history = (priceHistory[selectedPerformance] ?? []).toSorted((left, right) =>
+      left.date.localeCompare(right.date)
+    );
+    const latestDate = history.at(-1)?.date;
+    if (!position || !latestDate) {
+      return [];
+    }
+
+    const cutoff = new Date(`${latestDate}T00:00:00.000Z`);
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - lookbackYears);
+    const cutoffDate = cutoff.toISOString().slice(0, 10);
+
+    return history
+      .filter((point) => point.date >= cutoffDate)
+      .map((point) => ({ date: point.date, value: point.close * position.quantity }));
+  }, [lookbackYears, positions, portfolioHistory, priceHistory, selectedPerformance]);
+  const allocationPieData = allocationRows
+    .filter((row) => row.currentValue !== null && row.currentValue > 0)
+    .map((row, index) => ({
+      id: row.position.id,
       symbol: row.position.symbol,
-      drift: (row.actualWeight - row.targetWeight) * 100
+      value: row.currentValue,
+      fill: `var(--chart-${(index % 5) + 1})`
     }));
 
   function savePosition(position: PortfolioPosition): boolean {
+    const previousSymbol = positions.find((item) => item.id === position.id)?.symbol;
     const isUnchangedMissingSymbol = positions.some(
       (item) => item.id === position.id && item.symbol === position.symbol
     );
@@ -325,6 +328,9 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
         ? current.map((item) => (item.id === position.id ? position : item))
         : [...current, position];
     });
+    if (previousSymbol === selectedPerformance && previousSymbol !== position.symbol) {
+      setSelectedPerformance(position.symbol);
+    }
     setStorageError(null);
     setStorageCanPersist(true);
     return true;
@@ -334,23 +340,27 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
     setPositions((current) => current.filter((position) => position.id !== id));
     setStorageError(null);
     setStorageCanPersist(true);
+    if (positions.find((position) => position.id === id)?.symbol === selectedPerformance) {
+      setSelectedPerformance('portfolio');
+    }
   }
 
   function resetPortfolio() {
     setPositions([]);
+    setSelectedPerformance('portfolio');
     setStorageError(null);
     setStorageCanPersist(true);
     setResetDialogOpen(false);
   }
 
-  function openAddDialog() {
+  function openAddSheet() {
     setEditingPosition(undefined);
-    setDialogOpen(true);
+    setPositionSheetOpen(true);
   }
 
-  function openEditDialog(position: PortfolioPosition) {
+  function openEditSheet(position: PortfolioPosition) {
     setEditingPosition(position);
-    setDialogOpen(true);
+    setPositionSheetOpen(true);
   }
 
   function changeLookback(value: string | null) {
@@ -361,53 +371,144 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
     }
   }
 
+  function requestPriceReload() {
+    toast('Reload local price files?', {
+      description: 'The latest CSV files will be read from data/prices/.',
+      action: {
+        label: 'Reload',
+        onClick: () => startRefresh(() => router.refresh())
+      }
+    });
+  }
+
   return (
     <main className='min-h-dvh bg-background'>
       <PageContainer
         className='mx-auto w-full max-w-7xl gap-6 lg:px-8 lg:py-10'
-        pageTitle='Portfolio management'
-        pageDescription='Track investments locally with historical prices and risk-based allocation.'
+        pageTitle='Portfolio'
+        pageDescription={`${positions.length} holding${positions.length === 1 ? '' : 's'} · stored in this browser`}
+        pageHeaderClassName='relative overflow-hidden rounded-xl border bg-card/70 p-5'
+        pageHeaderStyle={{
+          backgroundImage:
+            'radial-gradient(color-mix(in oklab, var(--muted-foreground) 14%, transparent) 1px, transparent 1px)',
+          backgroundSize: '18px 18px'
+        }}
         pageHeaderAction={
           <>
+            <ToggleGroup
+              variant='outline'
+              size='sm'
+              spacing={0}
+              value={[String(lookbackYears)]}
+              onValueChange={(value) => changeLookback(value[0] ?? null)}
+              aria-label='History window'
+              disabled={!storageReady}
+            >
+              <ToggleGroupItem className='min-h-11 sm:min-h-7' value='1'>
+                1Y
+              </ToggleGroupItem>
+              <ToggleGroupItem className='min-h-11 sm:min-h-7' value='3'>
+                3Y
+              </ToggleGroupItem>
+              <ToggleGroupItem className='min-h-11 sm:min-h-7' value='5'>
+                5Y
+              </ToggleGroupItem>
+            </ToggleGroup>
             <Button
               variant='outline'
+              className='min-h-11 sm:min-h-8'
               disabled={isRefreshing || !storageReady}
-              onClick={() => startRefresh(() => router.refresh())}
+              onClick={requestPriceReload}
             >
-              {isRefreshing ? 'Reloading files...' : 'Reload local prices'}
+              {isRefreshing ? (
+                <Icons.spinner className='animate-spin' data-icon='inline-start' />
+              ) : (
+                <Icons.refresh data-icon='inline-start' />
+              )}
+              {isRefreshing ? 'Reloading' : 'Reload prices'}
             </Button>
-            <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
-              <AlertDialogTrigger
+            <DropdownMenu>
+              <DropdownMenuTrigger
                 render={
-                  <Button variant='outline' disabled={!storageReady || positions.length === 0} />
+                  <Button
+                    className='size-11 sm:size-8'
+                    variant='outline'
+                    size='icon'
+                    aria-label='Portfolio actions'
+                  />
                 }
               >
-                <Icons.trash data-icon='inline-start' />
-                Reset portfolio
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Clear this portfolio?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This removes all saved holdings from this browser. Local price files and the
-                    selected history window will remain unchanged.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <Button variant='destructive' onClick={resetPortfolio}>
-                    Clear portfolio
-                  </Button>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-            <Button disabled={!storageReady} onClick={openAddDialog}>
+                <Icons.ellipsis />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align='end'>
+                <DropdownMenuItem
+                  disabled={!storageReady || positions.length === 0}
+                  onClick={() => setResetDialogOpen(true)}
+                >
+                  <Icons.trash data-icon='inline-start' />
+                  Reset portfolio
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button className='min-h-11 sm:min-h-8' disabled={!storageReady} onClick={openAddSheet}>
               <Icons.add data-icon='inline-start' />
               Add investment
             </Button>
           </>
         }
       >
+        <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Clear this portfolio?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes all saved holdings from this browser. Local price files and the
+                selected history window will remain unchanged.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction variant='destructive' onClick={resetPortfolio}>
+                Clear portfolio
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={(open) => {
+            setDeleteDialogOpen(open);
+            if (!open) {
+              setDeletingPosition(undefined);
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove this investment?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deletingPosition?.symbol} will be removed from this browser’s portfolio. Your local
+                price files will not be changed.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant='destructive'
+                onClick={() => {
+                  if (deletingPosition) {
+                    removePosition(deletingPosition.id);
+                  }
+                  setDeleteDialogOpen(false);
+                }}
+              >
+                Remove investment
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {storageError && (
           <Alert variant='destructive'>
             <Icons.alertCircle />
@@ -424,65 +525,117 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
           </Card>
         ) : (
           <>
-            <section className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-              <SummaryCard
-                label='Portfolio value'
-                value={allPricesAvailable ? formatCurrency(marketValue) : '—'}
-                caption={
-                  missingSymbols.length > 0
-                    ? `Missing prices: ${missingSymbols.join(', ')}`
-                    : pricesUpdatedAt
-                      ? `Prices through ${formatDate(pricesUpdatedAt)}`
-                      : 'No local prices loaded'
-                }
-                icon={<Icons.product className='size-4' />}
-              />
-              <SummaryCard
-                label='Cost basis'
-                value={positions.length > 0 ? formatCurrency(costBasis) : '—'}
-                caption={`${positions.length} configured investment${positions.length === 1 ? '' : 's'}`}
-                icon={<Icons.creditCard className='size-4' />}
-              />
-              <SummaryCard
-                label='Unrealized gain / loss'
-                value={unrealizedGain === null ? '—' : formatCurrency(unrealizedGain)}
-                caption={
-                  unrealizedGain === null
-                    ? 'Requires a price for every position'
-                    : 'Based on average cost'
-                }
-                icon={<Icons.trendingUp className='size-4' />}
-                valueClassName={unrealizedGain === null ? undefined : gainClass(unrealizedGain)}
-              />
-              <SummaryCard
-                label='Estimated annualized risk'
-                value={
-                  minimumVariance.annualizedVolatility === null
-                    ? '—'
-                    : formatPercent(minimumVariance.annualizedVolatility / 100)
-                }
-                caption={`${minimumVariance.observations} daily return observations`}
-                icon={<Icons.adjustments className='size-4' />}
-              />
-            </section>
+            <TooltipProvider delay={200}>
+              <section
+                id='portfolio-content'
+                tabIndex={-1}
+                className='grid gap-4 sm:grid-cols-2 xl:grid-cols-4'
+              >
+                <SummaryCard
+                  label='Portfolio value'
+                  value={allPricesAvailable ? formatCurrency(marketValue) : '—'}
+                  caption={
+                    missingSymbols.length > 0
+                      ? `Missing prices: ${missingSymbols.join(', ')}`
+                      : pricesUpdatedAt
+                        ? `Prices through ${formatDate(pricesUpdatedAt)}`
+                        : 'No local prices loaded'
+                  }
+                  className='border-primary/30 bg-primary/5'
+                  valueClassName='text-3xl'
+                />
+                <SummaryCard
+                  label='Unrealized gain / loss'
+                  value={unrealizedGain === null ? '—' : formatSignedCurrency(unrealizedGain)}
+                  valueClassName={unrealizedGain === null ? undefined : gainClass(unrealizedGain)}
+                  detail={
+                    unrealizedGain === null ? null : (
+                      <Badge variant='secondary' className={cn('w-fit', gainClass(unrealizedGain))}>
+                        {unrealizedGain < 0 ? '▼ ' : unrealizedGain > 0 ? '▲ ' : ''}
+                        {formatPercent(costBasis > 0 ? Math.abs(unrealizedGain / costBasis) : 0)}
+                      </Badge>
+                    )
+                  }
+                  caption='Since purchase'
+                />
+                <SummaryCard
+                  label='Cost basis'
+                  value={positions.length > 0 ? formatCurrency(costBasis) : '—'}
+                  caption='Average cost method'
+                />
+                <SummaryCard
+                  label={
+                    <span className='flex items-center gap-1.5'>
+                      Annualized risk
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <button
+                              type='button'
+                              aria-label='About annualized risk'
+                              className='size-11 shrink-0 rounded-full text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-5'
+                            />
+                          }
+                        >
+                          <Icons.info className='size-4' />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          Historical annualized volatility estimated from aligned daily returns. It
+                          is not a forecast.
+                        </TooltipContent>
+                      </Tooltip>
+                    </span>
+                  }
+                  value={
+                    minimumVariance.annualizedVolatility === null
+                      ? '—'
+                      : formatPercent(minimumVariance.annualizedVolatility / 100)
+                  }
+                  caption={`${minimumVariance.observations.toLocaleString()} daily returns`}
+                />
+              </section>
+            </TooltipProvider>
 
             <section className='grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(20rem,0.8fr)]'>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Portfolio value history</CardTitle>
-                  <CardDescription>
-                    Daily market value across the selected {lookbackYears}-year window. Tooltip
-                    times are midnight UTC.
-                  </CardDescription>
+              <Card className='min-w-0'>
+                <CardHeader className='gap-4 sm:flex-row sm:items-start sm:justify-between'>
+                  <div className='flex flex-col gap-1'>
+                    <CardTitle>Value of today’s holdings</CardTitle>
+                    <CardDescription>Current units at past daily closes</CardDescription>
+                  </div>
+                  <Tabs
+                    value={selectedPerformance}
+                    onValueChange={(value) => {
+                      if (value) {
+                        setSelectedPerformance(value);
+                      }
+                    }}
+                  >
+                    <TabsList className='h-auto min-h-11 max-w-full flex-wrap justify-start sm:h-8 sm:min-h-8'>
+                      <TabsTrigger className='min-h-11 sm:min-h-7' value='portfolio'>
+                        Portfolio
+                      </TabsTrigger>
+                      {positions.map((position) => (
+                        <TabsTrigger
+                          className='min-h-11 sm:min-h-7'
+                          key={position.id}
+                          value={position.symbol}
+                        >
+                          {position.symbol}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
                 </CardHeader>
                 <CardContent>
-                  {portfolioHistory.length > 1 ? (
+                  {performanceData.length > 1 ? (
                     <ChartContainer
                       config={portfolioChartConfig}
                       className='aspect-auto h-72 w-full'
                     >
                       <AreaChart
-                        data={portfolioHistory}
+                        accessibilityLayer
+                        data={performanceData}
                         margin={{ top: 8, right: 8, bottom: 0, left: 8 }}
                       >
                         <defs>
@@ -497,13 +650,13 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                           tickLine={false}
                           axisLine={false}
                           minTickGap={32}
-                          tickFormatter={(value: string) => formatShortDate(value)}
+                          tickFormatter={formatShortDate}
                         />
                         <YAxis
                           tickLine={false}
                           axisLine={false}
                           width={72}
-                          tickFormatter={(value: number) => formatCompactCurrency(value)}
+                          tickFormatter={formatCompactCurrency}
                         />
                         <ChartTooltip
                           cursor={false}
@@ -542,104 +695,124 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className='min-w-0'>
                 <CardHeader>
-                  <div className='flex flex-wrap items-start justify-between gap-3'>
-                    <div className='flex flex-col gap-1'>
-                      <CardTitle>Minimum-variance allocation</CardTitle>
-                      <CardDescription>
-                        Long-only target weights from historical daily returns.
-                      </CardDescription>
-                    </div>
-                    <Select
-                      value={String(lookbackYears)}
-                      onValueChange={(value) =>
-                        changeLookback(typeof value === 'string' ? value : null)
-                      }
-                    >
-                      <SelectTrigger aria-label='Optimization history window' className='w-28'>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value='1'>1 year</SelectItem>
-                          <SelectItem value='3'>3 years</SelectItem>
-                          <SelectItem value='5'>5 years</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  <CardTitle>Where your money is</CardTitle>
+                  <CardDescription>Current portfolio allocation</CardDescription>
                 </CardHeader>
-                <CardContent className='flex flex-col gap-4'>
-                  {minimumVariance.unavailableReason ? (
-                    <p className='rounded-lg bg-muted p-4 text-sm text-muted-foreground'>
-                      {minimumVariance.unavailableReason}
-                    </p>
-                  ) : (
+                <CardContent className='flex flex-col gap-5'>
+                  {allPricesAvailable && allocationPieData.length > 0 ? (
                     <>
-                      <div className='flex flex-col gap-4'>
-                        {allocationRows.map((row) => (
-                          <div key={row.position.id} className='flex flex-col gap-2'>
-                            <div className='flex items-center justify-between gap-4 text-sm'>
-                              <span className='font-medium'>{row.position.symbol}</span>
-                              <span className='tabular-nums text-muted-foreground'>
-                                {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
-                              </span>
-                            </div>
-                            <Progress
-                              aria-label={`${row.position.symbol} target weight`}
-                              value={(row.targetWeight ?? 0) * 100}
+                      <div className='relative mx-auto w-full max-w-64'>
+                        <ChartContainer
+                          config={allocationChartConfig}
+                          className='aspect-square w-full'
+                        >
+                          <PieChart accessibilityLayer>
+                            <ChartTooltip
+                              content={
+                                <ChartTooltipContent
+                                  hideLabel
+                                  formatter={(value) => formatCurrency(Number(value))}
+                                />
+                              }
                             />
-                          </div>
+                            <Pie
+                              data={allocationPieData}
+                              dataKey='value'
+                              nameKey='symbol'
+                              innerRadius='68%'
+                              outerRadius='92%'
+                              paddingAngle={2}
+                              strokeWidth={0}
+                            ></Pie>
+                          </PieChart>
+                        </ChartContainer>
+                        <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center'>
+                          <span className='text-xl font-semibold tabular-nums'>
+                            {formatCurrency(marketValue)}
+                          </span>
+                          <span className='text-xs text-muted-foreground'>
+                            {positions.length} {positions.length === 1 ? 'holding' : 'holdings'}
+                          </span>
+                        </div>
+                      </div>
+                      <ul className='flex flex-col gap-3'>
+                        {allocationRows.map((row, index) => (
+                          <li
+                            key={row.position.id}
+                            className='flex items-center justify-between gap-3 text-sm'
+                          >
+                            <span className='flex min-w-0 items-center gap-2'>
+                              <span
+                                aria-hidden='true'
+                                className='size-2.5 shrink-0 rounded-full'
+                                style={{ backgroundColor: `var(--chart-${(index % 5) + 1})` }}
+                              />
+                              <span className='truncate'>{row.position.symbol}</span>
+                            </span>
+                            <span className='tabular-nums'>
+                              {row.actualWeight === null ? '—' : formatPercent(row.actualWeight)}
+                            </span>
+                          </li>
                         ))}
-                      </div>
-                      <div className='rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground'>
-                        {minimumVariance.observations} daily returns from{' '}
-                        {minimumVariance.startDate ? formatDate(minimumVariance.startDate) : '—'} to{' '}
-                        {minimumVariance.endDate ? formatDate(minimumVariance.endDate) : '—'}.
-                        Historical risk is not a forecast.
-                      </div>
+                      </ul>
                     </>
-                  )}
-                </CardContent>
-              </Card>
-            </section>
-
-            <section className='grid gap-4 xl:grid-cols-2'>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Configured investments</CardTitle>
-                  <CardDescription>
-                    Edit your units and average purchase price. Data is stored locally in this
-                    browser.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {positions.length === 0 ? (
+                  ) : (
                     <Empty className='min-h-56'>
                       <EmptyHeader>
                         <EmptyMedia variant='icon'>
                           <Icons.product />
                         </EmptyMedia>
-                        <EmptyTitle>No investments configured</EmptyTitle>
+                        <EmptyTitle>Allocation unavailable</EmptyTitle>
                         <EmptyDescription>
-                          Add an investment to start tracking your portfolio.
+                          Add holdings with available local prices to see your allocation.
                         </EmptyDescription>
                       </EmptyHeader>
-                      <Button onClick={openAddDialog}>
-                        <Icons.add data-icon='inline-start' />
-                        Add your first investment
-                      </Button>
                     </Empty>
-                  ) : (
+                  )}
+                </CardContent>
+              </Card>
+            </section>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Holdings</CardTitle>
+                <CardDescription>
+                  Units, cost basis, latest local close, and portfolio weight
+                  {pricesUpdatedAt ? ` · prices through ${formatDate(pricesUpdatedAt)}` : ''}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className='flex flex-col gap-4'>
+                {positions.length === 0 ? (
+                  <Empty className='min-h-56'>
+                    <EmptyHeader>
+                      <EmptyMedia variant='icon'>
+                        <Icons.product />
+                      </EmptyMedia>
+                      <EmptyTitle>No investments configured</EmptyTitle>
+                      <EmptyDescription>
+                        Add an investment to start tracking your portfolio.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <Button className='min-h-11 sm:min-h-8' onClick={openAddSheet}>
+                      <Icons.add data-icon='inline-start' />
+                      Add your first investment
+                    </Button>
+                  </Empty>
+                ) : (
+                  <>
                     <Table>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Symbol</TableHead>
                           <TableHead className='text-right'>Units</TableHead>
                           <TableHead className='text-right'>Avg. cost</TableHead>
+                          <TableHead className='text-right'>Last close</TableHead>
+                          <TableHead className='text-right'>Day</TableHead>
                           <TableHead className='text-right'>Value</TableHead>
                           <TableHead className='text-right'>Gain / loss</TableHead>
+                          <TableHead className='text-right'>Weight</TableHead>
                           <TableHead>
                             <span className='sr-only'>Actions</span>
                           </TableHead>
@@ -649,10 +822,15 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                         {positions.map((position) => {
                           const quote = quoteBySymbol.get(position.symbol);
                           const value = quote ? quote.close * position.quantity : null;
-                          const gain =
-                            value === null
-                              ? null
-                              : value - position.averageCost * position.quantity;
+                          const positionCostBasis = position.averageCost * position.quantity;
+                          const gain = value === null ? null : value - positionCostBasis;
+                          const dailyChange =
+                            quote?.previousClose && quote.previousClose > 0
+                              ? quote.close / quote.previousClose - 1
+                              : null;
+                          const weight = allocationRows.find(
+                            (row) => row.position.id === position.id
+                          )?.actualWeight;
 
                           return (
                             <TableRow key={position.id}>
@@ -673,6 +851,30 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                 {formatUnitPrice(position.averageCost)}
                               </TableCell>
                               <TableCell className='text-right tabular-nums'>
+                                {quote ? (
+                                  <span className='inline-flex items-center justify-end gap-1.5'>
+                                    {formatQuote(quote.close)}
+                                    {quote.date !== pricesUpdatedAt && (
+                                      <Badge variant='outline' className='px-1.5 py-0 text-xs'>
+                                        {formatShortDate(quote.date)}
+                                      </Badge>
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span className='text-muted-foreground'>Missing file</span>
+                                )}
+                              </TableCell>
+                              <TableCell
+                                className={cn(
+                                  'text-right tabular-nums',
+                                  dailyChange === null
+                                    ? 'text-muted-foreground'
+                                    : gainClass(dailyChange)
+                                )}
+                              >
+                                {dailyChange === null ? '—' : formatSignedPercent(dailyChange)}
+                              </TableCell>
+                              <TableCell className='text-right tabular-nums'>
                                 {value === null ? '—' : formatCurrency(value)}
                               </TableCell>
                               <TableCell
@@ -681,172 +883,151 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                   gain === null ? 'text-muted-foreground' : gainClass(gain)
                                 )}
                               >
-                                {gain === null ? 'No price' : formatCurrency(gain)}
+                                {gain === null
+                                  ? '—'
+                                  : `${formatSignedCurrency(gain)}${
+                                      positionCostBasis > 0
+                                        ? ` (${formatPercent(gain / positionCostBasis)})`
+                                        : ''
+                                    }`}
+                              </TableCell>
+                              <TableCell className='text-right tabular-nums'>
+                                {weight === null || weight === undefined
+                                  ? '—'
+                                  : formatPercent(weight)}
                               </TableCell>
                               <TableCell>
-                                <div className='flex justify-end gap-1'>
-                                  <Button
-                                    variant='ghost'
-                                    size='icon'
-                                    aria-label={`Edit ${position.symbol}`}
-                                    onClick={() => openEditDialog(position)}
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger
+                                    render={
+                                      <Button
+                                        variant='ghost'
+                                        className='size-11 sm:size-8'
+                                        size='icon'
+                                        aria-label={`Actions for ${position.symbol}`}
+                                      />
+                                    }
                                   >
-                                    <Icons.edit data-icon='inline-start' />
-                                  </Button>
-                                  <Button
-                                    variant='ghost'
-                                    size='icon'
-                                    aria-label={`Remove ${position.symbol}`}
-                                    onClick={() => removePosition(position.id)}
-                                  >
-                                    <Icons.trash data-icon='inline-start' />
-                                  </Button>
-                                </div>
+                                    <Icons.ellipsis />
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align='end'>
+                                    <DropdownMenuItem onClick={() => openEditSheet(position)}>
+                                      <Icons.edit data-icon='inline-start' />
+                                      Edit
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      variant='destructive'
+                                      onClick={() => {
+                                        setDeletingPosition(position);
+                                        setDeleteDialogOpen(true);
+                                      }}
+                                    >
+                                      <Icons.trash data-icon='inline-start' />
+                                      Remove
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               </TableCell>
                             </TableRow>
                           );
                         })}
                       </TableBody>
                     </Table>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Latest local prices</CardTitle>
-                  <CardDescription>
-                    Daily closes loaded from <code>data/prices/</code>
-                    {pricesUpdatedAt ? ` · newest ${formatDate(pricesUpdatedAt)}` : ''}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className='flex flex-col gap-4'>
-                  {positions.length === 0 ? (
-                    <Empty className='min-h-56'>
-                      <EmptyHeader>
-                        <EmptyMedia variant='icon'>
-                          <Icons.trendingUp />
-                        </EmptyMedia>
-                        <EmptyTitle>No symbols to price</EmptyTitle>
-                        <EmptyDescription>
-                          Add investments, then download daily history for those symbols.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                  ) : (
-                    <>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Symbol</TableHead>
-                            <TableHead className='text-right'>Latest close</TableHead>
-                            <TableHead className='text-right'>Daily move</TableHead>
-                            <TableHead className='text-right'>As of</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {positions.map((position) => {
-                            const quote = quoteBySymbol.get(position.symbol);
-                            const dailyChange =
-                              quote?.previousClose && quote.previousClose > 0
-                                ? quote.close / quote.previousClose - 1
-                                : null;
-
-                            return (
-                              <TableRow key={position.id}>
-                                <TableCell className='font-medium'>{position.symbol}</TableCell>
-                                <TableCell className='text-right tabular-nums'>
-                                  {quote ? formatUnitPrice(quote.close) : 'Missing file'}
-                                </TableCell>
-                                <TableCell
-                                  className={cn(
-                                    'text-right tabular-nums',
-                                    dailyChange === null
-                                      ? 'text-muted-foreground'
-                                      : gainClass(dailyChange)
-                                  )}
-                                >
-                                  {dailyChange === null ? '—' : formatPercent(dailyChange)}
-                                </TableCell>
-                                <TableCell className='text-right text-muted-foreground'>
-                                  {quote ? formatShortDate(quote.date) : '—'}
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })}
-                        </TableBody>
-                      </Table>
-                      {missingSymbols.length > 0 && (
-                        <Alert>
-                          <Icons.info />
-                          <AlertDescription>
-                            Missing local history for {missingSymbols.join(', ')}. See the README to
-                            run the price updater, then reload local prices.
-                          </AlertDescription>
-                        </Alert>
-                      )}
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-            </section>
+                    <p className='text-xs text-muted-foreground sm:hidden'>
+                      Scroll horizontally to view all holding details.
+                    </p>
+                    {missingSymbols.length > 0 && (
+                      <Alert>
+                        <Icons.info />
+                        <AlertDescription>
+                          Missing local history for {missingSymbols.join(', ')}. Run the price
+                          updater, then reload local prices.
+                        </AlertDescription>
+                      </Alert>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
 
             <section className='grid gap-4 xl:grid-cols-2'>
               <Card>
                 <CardHeader>
-                  <CardTitle>Allocation drift</CardTitle>
-                  <CardDescription>
-                    Current weight minus minimum-variance target, in percentage points.
-                  </CardDescription>
+                  <CardTitle>Current vs minimum-variance target</CardTitle>
+                  <CardDescription>Bar = today. Marker = target.</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  {driftChartData.length > 0 ? (
-                    <ChartContainer config={driftChartConfig} className='aspect-auto h-72 w-full'>
-                      <BarChart
-                        data={driftChartData}
-                        layout='vertical'
-                        margin={{ top: 4, right: 12, bottom: 4, left: 8 }}
-                      >
-                        <CartesianGrid horizontal={false} />
-                        <XAxis
-                          type='number'
-                          tickLine={false}
-                          axisLine={false}
-                          tickFormatter={(value: number) => `${value} pp`}
-                        />
-                        <YAxis
-                          type='category'
-                          dataKey='symbol'
-                          tickLine={false}
-                          axisLine={false}
-                          width={58}
-                        />
-                        <ChartTooltip
-                          cursor={false}
-                          content={
-                            <ChartTooltipContent
-                              formatter={(value) => `${Number(value).toFixed(1)} pp`}
-                            />
-                          }
-                        />
-                        <ReferenceLine x={0} stroke='var(--border)' />
-                        <Bar dataKey='drift' fill='var(--color-drift)' radius={3} />
-                      </BarChart>
-                    </ChartContainer>
-                  ) : (
+                <CardContent className='flex flex-col gap-5'>
+                  {minimumVariance.unavailableReason ? (
                     <p className='rounded-lg bg-muted p-4 text-sm text-muted-foreground'>
-                      Drift appears when local prices and enough return history are available for
-                      every configured investment.
+                      {minimumVariance.unavailableReason}
                     </p>
+                  ) : (
+                    <>
+                      {allocationRows.map((row, index) => {
+                        const driftPoints = row.drift === null ? null : Math.abs(row.drift) * 100;
+                        const target = Math.min(100, Math.max(0, (row.targetWeight ?? 0) * 100));
+                        return (
+                          <div key={row.position.id} className='flex flex-col gap-2'>
+                            <div className='flex flex-wrap items-center justify-between gap-2 text-sm'>
+                              <span className='font-medium'>{row.position.symbol}</span>
+                              <span className='flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 tabular-nums'>
+                                {row.actualWeight === null ? '—' : formatPercent(row.actualWeight)}{' '}
+                                <span className='text-muted-foreground'>→</span>{' '}
+                                {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
+                                {driftPoints !== null && (
+                                  <Badge
+                                    variant='secondary'
+                                    className={cn(
+                                      'ml-1',
+                                      row.drift !== null && row.drift < 0
+                                        ? 'text-primary'
+                                        : 'text-destructive'
+                                    )}
+                                  >
+                                    {row.drift !== null && row.drift < 0 ? 'Under' : 'Over'}{' '}
+                                    {driftPoints.toFixed(1)} pp
+                                  </Badge>
+                                )}
+                              </span>
+                            </div>
+                            <div className='relative'>
+                              <Progress
+                                aria-label={`${row.position.symbol} current weight`}
+                                value={(row.actualWeight ?? 0) * 100}
+                                className={cn(
+                                  '[&_[data-slot=progress-track]]:h-2.5',
+                                  progressColorClasses[index % progressColorClasses.length]
+                                )}
+                              />
+                              {row.targetWeight !== null && (
+                                <span
+                                  aria-hidden='true'
+                                  className='absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-background bg-foreground shadow'
+                                  style={{ left: `${target}%` }}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <p className='text-xs text-muted-foreground'>
+                        {minimumVariance.observations.toLocaleString()} daily returns
+                        {minimumVariance.startDate && minimumVariance.endDate
+                          ? `, ${formatDate(minimumVariance.startDate)} to ${formatDate(minimumVariance.endDate)}`
+                          : ''}
+                        . Historical risk is not a forecast.
+                      </p>
+                    </>
                   )}
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Rebalancing steps</CardTitle>
+                  <CardTitle>Trades to reach target</CardTitle>
                   <CardDescription>
-                    Sell overweight investments first, then buy underweight investments.
+                    Sales cover the buys: {formatCurrency(estimatedCashShortfall)} extra cash
                   </CardDescription>
                 </CardHeader>
                 <CardContent className='flex flex-col gap-4'>
@@ -859,209 +1040,56 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                       No trades of at least $1 are needed to reach the estimated target.
                     </p>
                   ) : (
-                    <ol className='flex flex-col gap-3'>
-                      {rebalanceSteps.map((row, index) => {
+                    <ItemGroup>
+                      {rebalanceSteps.map((row) => {
                         const isBuy = row.tradeValue !== null && row.tradeValue > 0;
+                        const quote = quoteBySymbol.get(row.position.symbol);
+                        const isStaleQuote = Boolean(
+                          quote && pricesUpdatedAt && quote.date !== pricesUpdatedAt
+                        );
+                        const sellsWholePosition =
+                          !isBuy &&
+                          Math.abs((row.tradeQuantity ?? 0) - row.position.quantity) < 1e-8;
                         return (
-                          <li
-                            key={row.position.id}
-                            className='flex items-start gap-3 rounded-lg border p-3'
-                          >
-                            <Badge variant='secondary' className='mt-0.5'>
-                              {index + 1}
+                          <Item key={row.position.id} variant='outline'>
+                            <Badge variant={isBuy ? 'secondary' : 'outline'}>
+                              {isBuy ? 'BUY' : 'SELL'}
                             </Badge>
-                            <div className='flex min-w-0 flex-1 flex-col gap-1'>
-                              <span className='font-medium'>
-                                {isBuy ? 'Buy' : 'Sell'}{' '}
-                                {formatQuantity(Math.abs(row.tradeQuantity ?? 0))}{' '}
+                            <ItemContent>
+                              <ItemTitle>
+                                {formatTradeQuantity(Math.abs(row.tradeQuantity ?? 0))}{' '}
                                 {row.position.symbol}
-                              </span>
-                              <span className='text-sm text-muted-foreground'>
-                                Approx. {formatCurrency(Math.abs(row.tradeValue ?? 0))} · target{' '}
-                                {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
-                              </span>
-                            </div>
-                            <Icons.arrowRight className='mt-1 size-4 text-muted-foreground' />
-                          </li>
+                              </ItemTitle>
+                              <ItemDescription>
+                                {isBuy && isStaleQuote && quote
+                                  ? `Priced ${formatShortDate(quote.date)}, check first`
+                                  : sellsWholePosition
+                                    ? 'All of this holding'
+                                    : isBuy
+                                      ? 'Review units and fees before trading'
+                                      : 'Sell part of this holding'}
+                              </ItemDescription>
+                            </ItemContent>
+                            <span className='ml-auto font-semibold tabular-nums'>
+                              {formatCurrency(Math.abs(row.tradeValue ?? 0))}
+                            </span>
+                          </Item>
                         );
                       })}
-                    </ol>
+                    </ItemGroup>
                   )}
-                  <p className='text-xs text-muted-foreground'>
-                    Estimates exclude fees, taxes, slippage, and minimum trade sizes. Review before
-                    placing any order.
-                  </p>
+                  <Alert>
+                    <Icons.info />
+                    <AlertDescription>
+                      Estimates exclude fees, taxes, slippage, and minimum trade sizes. Review
+                      before placing any order.
+                    </AlertDescription>
+                  </Alert>
                 </CardContent>
               </Card>
             </section>
-
-            {positions.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Drift by investment</CardTitle>
-                  <CardDescription>
-                    Positive drift means overweight; negative drift means underweight.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Symbol</TableHead>
-                        <TableHead className='text-right'>Current</TableHead>
-                        <TableHead className='text-right'>Target</TableHead>
-                        <TableHead className='text-right'>Drift</TableHead>
-                        <TableHead className='text-right'>Target value</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {allocationRows.map((row) => (
-                        <TableRow key={row.position.id}>
-                          <TableCell className='font-medium'>{row.position.symbol}</TableCell>
-                          <TableCell className='text-right tabular-nums'>
-                            {row.actualWeight === null ? '—' : formatPercent(row.actualWeight)}
-                          </TableCell>
-                          <TableCell className='text-right tabular-nums'>
-                            {row.targetWeight === null ? '—' : formatPercent(row.targetWeight)}
-                          </TableCell>
-                          <TableCell
-                            className={cn(
-                              'text-right tabular-nums',
-                              row.drift === null ? 'text-muted-foreground' : gainClass(-row.drift)
-                            )}
-                          >
-                            {row.drift === null
-                              ? '—'
-                              : `${formatSignedPercentagePoints(row.drift)} pp`}
-                          </TableCell>
-                          <TableCell className='text-right tabular-nums'>
-                            {row.targetWeight === null || !allPricesAvailable
-                              ? '—'
-                              : formatCurrency(marketValue * row.targetWeight)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            )}
           </>
         )}
-
-        <Card>
-          <CardHeader className='flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'>
-            <div className='flex flex-col gap-1'>
-              <CardTitle>Full price history</CardTitle>
-              <CardDescription>
-                Choose one locally available symbol to view all daily closes. Hover timestamps are
-                shown in UTC; date-only files use midnight UTC.
-              </CardDescription>
-            </div>
-            <Select
-              value={selectedHistorySymbol}
-              onValueChange={(value) =>
-                setSelectedHistorySymbol(typeof value === 'string' ? value : null)
-              }
-            >
-              <SelectTrigger aria-label='Price history symbol' className='w-full sm:w-48'>
-                <SelectValue placeholder='Select a symbol' />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {availableHistorySymbols.map((symbol) => (
-                    <SelectItem key={symbol} value={symbol}>
-                      {symbol}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </CardHeader>
-          <CardContent>
-            {selectedHistorySymbol && selectedPriceHistory.length > 0 ? (
-              <div className='flex flex-col gap-2'>
-                <p className='text-sm text-muted-foreground'>
-                  {formatDate(selectedPriceHistory[0].date)} –{' '}
-                  {formatDate(selectedPriceHistory[selectedPriceHistory.length - 1].date)} ·{' '}
-                  {selectedPriceHistory.length.toLocaleString()} daily closes
-                </p>
-                <ChartContainer config={symbolPriceChartConfig} className='aspect-auto h-80 w-full'>
-                  <AreaChart
-                    data={selectedPriceHistory}
-                    margin={{ top: 12, right: 12, bottom: 0, left: 8 }}
-                  >
-                    <defs>
-                      <linearGradient id='symbol-price-gradient' x1='0' y1='0' x2='0' y2='1'>
-                        <stop offset='0%' stopColor='var(--color-close)' stopOpacity={0.3} />
-                        <stop offset='100%' stopColor='var(--color-close)' stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} strokeDasharray='3 3' />
-                    <XAxis
-                      dataKey='date'
-                      ticks={yearTicks}
-                      interval={0}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={formatYear}
-                      minTickGap={24}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      width={76}
-                      tickFormatter={formatCompactCurrency}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          indicator='dot'
-                          labelFormatter={(label) =>
-                            formatDateTime(
-                              selectedPriceTimestampByDate.get(String(label)) ??
-                                `${String(label)}T00:00:00.000Z`
-                            )
-                          }
-                          formatter={(value) => formatUnitPrice(Number(value))}
-                        />
-                      }
-                    />
-                    <Area
-                      dataKey='close'
-                      type='monotone'
-                      stroke='var(--color-close)'
-                      strokeWidth={2}
-                      fill='url(#symbol-price-gradient)'
-                      isAnimationActive={false}
-                    />
-                  </AreaChart>
-                </ChartContainer>
-              </div>
-            ) : (
-              <Empty className='min-h-56'>
-                <EmptyHeader>
-                  <EmptyMedia variant='icon'>
-                    <Icons.trendingUp />
-                  </EmptyMedia>
-                  <EmptyTitle>
-                    {availableHistorySymbols.length === 0
-                      ? 'No local price history available'
-                      : selectedHistorySymbol
-                        ? 'No history available for this symbol'
-                        : 'Select a symbol to view its history'}
-                  </EmptyTitle>
-                  <EmptyDescription>
-                    {availableHistorySymbols.length === 0
-                      ? 'Download local price files to make symbols available here.'
-                      : 'Only one symbol is shown at a time. The graph includes every daily close in its local file.'}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
-          </CardContent>
-        </Card>
 
         <footer className='flex flex-col gap-2 text-xs text-muted-foreground'>
           <Separator />
@@ -1074,11 +1102,11 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
             local CSV files only.
           </span>
         </footer>
-        <PositionDialog
+        <PositionSheet
           key={editingPosition?.id ?? 'new-position'}
-          open={dialogOpen}
+          open={positionSheetOpen}
           onOpenChange={(open) => {
-            setDialogOpen(open);
+            setPositionSheetOpen(open);
             if (!open) {
               setEditingPosition(undefined);
             }
@@ -1096,23 +1124,25 @@ function SummaryCard({
   label,
   value,
   caption,
-  icon,
+  detail,
+  className,
   valueClassName
 }: {
-  label: string;
+  label: ReactNode;
   value: string;
   caption: string;
-  icon: ReactNode;
+  detail?: ReactNode;
+  className?: string;
   valueClassName?: string;
 }) {
   return (
-    <Card>
-      <CardHeader className='flex flex-row items-center justify-between gap-2 pb-2'>
+    <Card className={cn('transition-shadow hover:shadow-md', className)}>
+      <CardHeader className='pb-2'>
         <CardDescription>{label}</CardDescription>
-        <span className='text-muted-foreground'>{icon}</span>
       </CardHeader>
-      <CardContent className='flex flex-col gap-1'>
+      <CardContent className='flex flex-col gap-2'>
         <div className={cn('text-2xl font-semibold tabular-nums', valueClassName)}>{value}</div>
+        {detail}
         <p className='text-xs text-muted-foreground'>{caption}</p>
       </CardContent>
     </Card>
@@ -1127,17 +1157,34 @@ function formatUnitPrice(value: number): string {
   return UNIT_PRICE_FORMATTER.format(value);
 }
 
+function formatQuote(value: number): string {
+  const maximumFractionDigits = value >= 1000 ? 2 : value >= 1 ? 4 : 8;
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: Math.min(2, maximumFractionDigits),
+    maximumFractionDigits
+  }).format(value);
+}
+
 function formatQuantity(value: number): string {
   return QUANTITY_FORMATTER.format(value);
+}
+
+function formatTradeQuantity(value: number): string {
+  return TRADE_QUANTITY_FORMATTER.format(value);
 }
 
 function formatPercent(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function formatSignedPercentagePoints(value: number): string {
-  const percentagePoints = value * 100;
-  return `${percentagePoints > 0 ? '+' : ''}${percentagePoints.toFixed(1)}`;
+function formatSignedPercent(value: number): string {
+  return `${value > 0 ? '+' : ''}${formatPercent(value)}`;
+}
+
+function formatSignedCurrency(value: number): string {
+  return `${value > 0 ? '+' : ''}${formatCurrency(value)}`;
 }
 
 function formatCompactCurrency(value: number): string {
@@ -1176,10 +1223,6 @@ function formatShortDate(value: string): string {
     day: 'numeric',
     timeZone: 'UTC'
   });
-}
-
-function formatYear(value: string): string {
-  return value.slice(0, 4);
 }
 
 function gainClass(value: number): string {

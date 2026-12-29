@@ -2,20 +2,20 @@
 
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog';
 import { FieldGroup } from '@/components/ui/field';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle
+} from '@/components/ui/sheet';
 import { useAppForm } from '@/lib/form';
 import { positionFormSchema, type PositionFormValues } from '../schemas/position';
 import type { PortfolioPosition } from '../types';
 
-interface PositionDialogProps {
+interface PositionSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   position?: PortfolioPosition;
@@ -23,13 +23,13 @@ interface PositionDialogProps {
   onSave: (position: PortfolioPosition) => boolean;
 }
 
-export function PositionDialog({
+export function PositionSheet({
   open,
   onOpenChange,
   position,
   availableSymbols,
   onSave
-}: PositionDialogProps) {
+}: PositionSheetProps) {
   const formSchema = useMemo(
     () =>
       positionFormSchema.superRefine(({ symbol }, context) => {
@@ -66,10 +66,9 @@ export function PositionDialog({
         averageCost: value.averageCost,
         notes: value.notes.trim()
       });
-      if (!saved) {
-        return;
+      if (saved) {
+        onOpenChange(false);
       }
-      handleOpenChange(false);
     }
   });
 
@@ -81,17 +80,17 @@ export function PositionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className='sm:max-w-lg'>
-        <DialogHeader>
-          <DialogTitle>{position ? 'Edit investment' : 'Add investment'}</DialogTitle>
-          <DialogDescription>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
+      <SheetContent className='overscroll-contain [&_[data-slot=sheet-close]]:size-11 sm:max-w-lg sm:[&_[data-slot=sheet-close]]:size-7'>
+        <SheetHeader>
+          <SheetTitle>{position ? 'Edit investment' : 'Add investment'}</SheetTitle>
+          <SheetDescription>
             Enter your position. It will be saved in this browser only.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
         <form
           id='position-form'
-          className='flex flex-col gap-5'
+          className='flex flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4'
           onSubmit={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -106,7 +105,9 @@ export function PositionDialog({
                   <field.TextField
                     label='Symbol'
                     required
-                    placeholder='BTC or BTC-USD'
+                    autoComplete='off'
+                    spellCheck={false}
+                    placeholder='BTC or BTC-USD…'
                     description={
                       availableSymbols.length > 0
                         ? `Downloaded symbols: ${availableSymbols.join(', ')}.`
@@ -124,7 +125,8 @@ export function PositionDialog({
                     min='0'
                     step='any'
                     required
-                    placeholder='0.25'
+                    autoComplete='off'
+                    placeholder='0.25…'
                   />
                 )}
               />
@@ -137,28 +139,39 @@ export function PositionDialog({
                     min='0'
                     step='any'
                     required
-                    placeholder='25000'
+                    autoComplete='off'
+                    placeholder='25000…'
                   />
                 )}
               />
               <form.AppField
                 name='notes'
                 children={(field) => (
-                  <field.TextField label='Notes' placeholder='Optional' maxLength={200} />
+                  <field.TextField
+                    label='Notes'
+                    placeholder='Optional…'
+                    autoComplete='off'
+                    maxLength={200}
+                  />
                 )}
               />
             </div>
           </FieldGroup>
         </form>
-        <DialogFooter>
-          <Button type='button' variant='outline' onClick={() => handleOpenChange(false)}>
+        <SheetFooter>
+          <Button
+            className='min-h-11 sm:min-h-8'
+            type='button'
+            variant='outline'
+            onClick={() => handleOpenChange(false)}
+          >
             Cancel
           </Button>
-          <Button type='submit' form='position-form'>
+          <Button className='min-h-11 sm:min-h-8' type='submit' form='position-form'>
             {position ? 'Save changes' : 'Add investment'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -29,7 +29,9 @@ export default function PageContainer({
   pageTitle,
   pageDescription,
   infoContent,
-  pageHeaderAction
+  pageHeaderAction,
+  pageHeaderClassName,
+  pageHeaderStyle
 }: {
   children: React.ReactNode;
   isLoading?: boolean;
@@ -40,6 +42,8 @@ export default function PageContainer({
   pageDescription?: string;
   infoContent?: InfobarContent;
   pageHeaderAction?: React.ReactNode;
+  pageHeaderClassName?: string;
+  pageHeaderStyle?: React.CSSProperties;
 }) {
   if (!access) {
     return (
@@ -58,7 +62,13 @@ export default function PageContainer({
     // kanban pages fill the panel while long pages simply grow and scroll
     <div className={cn('flex min-w-0 flex-1 flex-col p-4 md:p-6', className)}>
       {hasHeader && (
-        <div className='mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3'>
+        <div
+          className={cn(
+            'mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3',
+            pageHeaderClassName
+          )}
+          style={pageHeaderStyle}
+        >
           <Heading
             title={pageTitle ?? ''}
             description={pageDescription ?? ''}
