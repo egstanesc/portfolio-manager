@@ -98,6 +98,17 @@ const progressColorClasses = [
   '[&_[data-slot=progress-indicator]]:bg-chart-4',
   '[&_[data-slot=progress-indicator]]:bg-chart-5'
 ] as const;
+const allocationColorClasses = [
+  'bg-chart-1',
+  'bg-chart-2',
+  'bg-chart-3',
+  'bg-chart-4',
+  'bg-chart-5'
+] as const;
+const holdingsHeaderCellClassName =
+  'h-14 px-4 text-sm font-semibold text-muted-foreground xl:text-base';
+const holdingsTextCellClassName = 'px-4 py-6 text-sm xl:text-base';
+const holdingsNumericCellClassName = 'px-4 py-6 text-right text-sm tabular-nums xl:text-base';
 
 interface PortfolioDashboardProps {
   priceHistory: PortfolioPriceHistory;
@@ -776,12 +787,13 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
             </section>
 
             <Card>
-              <CardHeader>
-                <CardTitle>Holdings</CardTitle>
-                <CardDescription>
-                  Units, cost basis, latest local close, and portfolio weight
-                  {pricesUpdatedAt ? ` · prices through ${formatDate(pricesUpdatedAt)}` : ''}
-                </CardDescription>
+              <CardHeader className='flex flex-row flex-wrap items-center justify-between gap-2'>
+                <CardTitle className='text-lg font-semibold'>Holdings</CardTitle>
+                {pricesUpdatedAt && (
+                  <p className='text-sm text-muted-foreground'>
+                    Prices through {formatDate(pricesUpdatedAt)}
+                  </p>
+                )}
               </CardHeader>
               <CardContent className='flex flex-col gap-4'>
                 {positions.length === 0 ? (
@@ -805,15 +817,29 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Symbol</TableHead>
-                          <TableHead className='text-right'>Units</TableHead>
-                          <TableHead className='text-right'>Avg. cost</TableHead>
-                          <TableHead className='text-right'>Last close</TableHead>
-                          <TableHead className='text-right'>Day</TableHead>
-                          <TableHead className='text-right'>Value</TableHead>
-                          <TableHead className='text-right'>Gain / loss</TableHead>
-                          <TableHead className='text-right'>Weight</TableHead>
-                          <TableHead>
+                          <TableHead className={holdingsHeaderCellClassName}>Symbol</TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Units
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Avg. cost
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Last close
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Day
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Value
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Gain / loss
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'text-right')}>
+                            Weight
+                          </TableHead>
+                          <TableHead className={cn(holdingsHeaderCellClassName, 'w-12')}>
                             <span className='sr-only'>Actions</span>
                           </TableHead>
                         </TableRow>
@@ -831,31 +857,47 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                           const weight = allocationRows.find(
                             (row) => row.position.id === position.id
                           )?.actualWeight;
+                          const allocationColorIndex = allocationRows.findIndex(
+                            (row) => row.position.id === position.id
+                          );
 
                           return (
                             <TableRow key={position.id}>
-                              <TableCell>
-                                <div className='flex flex-col'>
-                                  <span className='font-medium'>{position.symbol}</span>
-                                  {position.notes && (
-                                    <span className='max-w-32 truncate text-xs text-muted-foreground'>
-                                      {position.notes}
-                                    </span>
-                                  )}
+                              <TableCell className={holdingsTextCellClassName}>
+                                <div className='flex min-w-0 items-center gap-2'>
+                                  <span
+                                    aria-hidden='true'
+                                    className={cn(
+                                      'size-2.5 shrink-0 rounded-full',
+                                      allocationColorClasses[
+                                        Math.max(0, allocationColorIndex) %
+                                          allocationColorClasses.length
+                                      ]
+                                    )}
+                                  />
+                                  <span className='font-semibold'>{position.symbol}</span>
                                 </div>
+                                {position.notes && (
+                                  <span className='mt-1 block max-w-40 truncate text-xs text-muted-foreground'>
+                                    {position.notes}
+                                  </span>
+                                )}
                               </TableCell>
-                              <TableCell className='text-right tabular-nums'>
+                              <TableCell className={holdingsNumericCellClassName}>
                                 {formatQuantity(position.quantity)}
                               </TableCell>
-                              <TableCell className='text-right tabular-nums'>
+                              <TableCell className={holdingsNumericCellClassName}>
                                 {formatUnitPrice(position.averageCost)}
                               </TableCell>
-                              <TableCell className='text-right tabular-nums'>
+                              <TableCell className={holdingsNumericCellClassName}>
                                 {quote ? (
                                   <span className='inline-flex items-center justify-end gap-1.5'>
                                     {formatQuote(quote.close)}
                                     {quote.date !== pricesUpdatedAt && (
-                                      <Badge variant='outline' className='px-1.5 py-0 text-xs'>
+                                      <Badge
+                                        variant='outline'
+                                        className='rounded-full border-chart-1 px-2 py-0 text-xs text-chart-1'
+                                      >
                                         {formatShortDate(quote.date)}
                                       </Badge>
                                     )}
@@ -866,7 +908,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                               </TableCell>
                               <TableCell
                                 className={cn(
-                                  'text-right tabular-nums',
+                                  holdingsNumericCellClassName,
                                   dailyChange === null
                                     ? 'text-muted-foreground'
                                     : gainClass(dailyChange)
@@ -874,12 +916,12 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                               >
                                 {dailyChange === null ? '—' : formatSignedPercent(dailyChange)}
                               </TableCell>
-                              <TableCell className='text-right tabular-nums'>
+                              <TableCell className={holdingsNumericCellClassName}>
                                 {value === null ? '—' : formatCurrency(value)}
                               </TableCell>
                               <TableCell
                                 className={cn(
-                                  'text-right tabular-nums',
+                                  holdingsNumericCellClassName,
                                   gain === null ? 'text-muted-foreground' : gainClass(gain)
                                 )}
                               >
@@ -891,12 +933,12 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                                         : ''
                                     }`}
                               </TableCell>
-                              <TableCell className='text-right tabular-nums'>
+                              <TableCell className={holdingsNumericCellClassName}>
                                 {weight === null || weight === undefined
                                   ? '—'
                                   : formatPercent(weight)}
                               </TableCell>
-                              <TableCell>
+                              <TableCell className='px-4 py-6'>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger
                                     render={
@@ -934,7 +976,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
                         })}
                       </TableBody>
                     </Table>
-                    <p className='text-xs text-muted-foreground sm:hidden'>
+                    <p className='text-xs text-muted-foreground lg:hidden'>
                       Scroll horizontally to view all holding details.
                     </p>
                     {missingSymbols.length > 0 && (
@@ -1227,7 +1269,7 @@ function formatShortDate(value: string): string {
 
 function gainClass(value: number): string {
   if (value > 0) {
-    return 'text-primary';
+    return 'text-positive';
   }
   if (value < 0) {
     return 'text-destructive';
