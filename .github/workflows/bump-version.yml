@@ -1,0 +1,51 @@
+name: Bump application version
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version-bump-main
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Increment patch version
+        id: version
+        run: |
+          node <<'NODE'
+          const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+          const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
+          const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(packageJson.version);
+
+          if (!match) {
+            throw new Error(`Expected a stable semantic version, got "${packageJson.version}".`);
+          }
+
+          packageJson.version = `${match[1]}.${match[2]}.${Number(match[3]) + 1}`;
+          writeFileSync('package.json', `${JSON.stringify(packageJson, null, 2)}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `version=${packageJson.version}\n`);
+          NODE
+
+      - name: Commit version and create tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          git commit -m "chore: release v$VERSION"
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"

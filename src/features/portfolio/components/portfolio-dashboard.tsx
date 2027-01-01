@@ -112,6 +112,7 @@ const holdingsNumericCellClassName = 'px-4 py-6 text-right text-sm tabular-nums 
 
 interface PortfolioDashboardProps {
   priceHistory: PortfolioPriceHistory;
+  version: string;
 }
 
 interface AllocationRow {
@@ -129,7 +130,7 @@ interface HistoryValue {
   value: number;
 }
 
-export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
+export function PortfolioDashboard({ priceHistory, version }: PortfolioDashboardProps) {
   const router = useRouter();
   const [positions, setPositions] = useState<PortfolioPosition[]>([]);
   const [lookbackYears, setLookbackYears] = useState<LookbackYears>(3);
@@ -397,7 +398,7 @@ export function PortfolioDashboard({ priceHistory }: PortfolioDashboardProps) {
       <PageContainer
         className='mx-auto w-full max-w-7xl gap-6 lg:px-8 lg:py-10'
         pageTitle='Portfolio'
-        pageDescription={`${positions.length} holding${positions.length === 1 ? '' : 's'} · stored in this browser`}
+        pageDescription={`${positions.length} holding${positions.length === 1 ? '' : 's'} · stored in this browser · Version ${version}`}
         pageHeaderClassName='relative overflow-hidden rounded-xl border bg-card/70 p-5'
         pageHeaderStyle={{
           backgroundImage:
