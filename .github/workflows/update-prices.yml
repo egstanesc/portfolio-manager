@@ -4,10 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       tickers:
-        description: 'Space-separated ticker symbols (e.g., BTC ETH AAPL)'
-        required: true
+        description: 'Space-separated ticker symbols (ignored when updating all)'
+        required: false
         default: 'BTC ETH AAPL'
         type: string
+      update_all:
+        description: 'Update all tickers with CSV files in data/prices/'
+        required: false
+        default: false
+        type: boolean
       years:
         description: 'Number of years of historical data (Max: 5)'
         required: true
@@ -51,13 +56,27 @@ jobs:
       - name: Run portfolio price update script
         env:
           TICKERS: ${{ inputs.tickers }}
+          UPDATE_ALL: ${{ inputs.update_all }}
           YEARS: ${{ inputs.years }}
         run: |
-          python3 scripts/update_portfolio_prices.py $TICKERS --years "$YEARS"
+          if [[ "$UPDATE_ALL" == "true" ]]; then
+            python3 scripts/update_portfolio_prices.py --all --years "$YEARS"
+          else
+            read -r -a ticker_args <<< "$TICKERS"
+            python3 scripts/update_portfolio_prices.py "${ticker_args[@]}" --years "$YEARS"
+          fi
 
       - name: Commit and push updated data
+        env:
+          TICKERS: ${{ inputs.tickers }}
+          UPDATE_ALL: ${{ inputs.update_all }}
         run: |
+          if [[ "$UPDATE_ALL" == "true" ]]; then
+            commit_label="all tickers"
+          else
+            commit_label="$TICKERS"
+          fi
           git config --local user.email "41898282+github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add .
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: update portfolio prices ($TICKERS)" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: update portfolio prices ($commit_label)" && git push)
