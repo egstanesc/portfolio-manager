@@ -75,7 +75,7 @@ bun run start
 
 The production server listens on port `3000` by default. Configure a TLS-terminating reverse proxy in front of it. User portfolios remain in each visitor's browser; market CSVs must be available on the application server. For a production Docker build and runtime mount instructions, see [docs/deployment.md](./docs/deployment.md).
 
-Each pull request merged into `main` increments the patch version in `package.json` and creates a matching `vX.Y.Z` Git tag. The deployed portfolio header displays the version included in that build.
+Each push to `main` increments the patch version in `package.json` and creates a matching `vX.Y.Z` Git tag. The version-bump commit is excluded to prevent repeat increments. The deployed portfolio header displays the version included in that build.
 
 ## Project structure
 
