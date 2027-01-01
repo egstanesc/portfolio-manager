@@ -13,6 +13,9 @@ This is a public, local-first portfolio manager. It has no sign-in, server-side 
    python3 scripts/update_portfolio_prices.py BTC ETH AAPL --years 5
    ```
 
+   To refresh all existing ticker CSVs in `data/prices/` instead, run
+   `python3 scripts/update_portfolio_prices.py --all --years 5`.
+
 4. Keep `data/prices/` on the host where the app will read it. It is intentionally Git-ignored and excluded from Docker build contexts. Do not commit or copy this private data into the application image.
 5. Set optional Sentry variables only if monitoring is configured. `NEXT_PUBLIC_*` values are embedded at build time; changing them only when starting a prebuilt image will not update the browser bundle.
 

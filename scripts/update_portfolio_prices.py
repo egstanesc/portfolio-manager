@@ -118,8 +118,13 @@ def main() -> int:
     )
     parser.add_argument(
         'symbols',
-        nargs='+',
+        nargs='*',
         help='Symbols in the portfolio, e.g. BTC ETH AAPL or BTC-USD ETH-USD',
+    )
+    parser.add_argument(
+        '--all',
+        action='store_true',
+        help='Update every symbol with an existing CSV in data/prices/',
     )
     parser.add_argument(
         '--years',
@@ -130,7 +135,19 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    symbols = [symbol.strip().upper() for symbol in args.symbols]
+    if args.all and args.symbols:
+        parser.error('Do not provide symbols when using --all.')
+    if args.all:
+        symbols = sorted(
+            path.stem.upper() for path in PRICE_DIRECTORY.glob('*.csv')
+        )
+        if not symbols:
+            parser.error(f'No price CSV files found in {PRICE_DIRECTORY}.')
+    elif args.symbols:
+        symbols = [symbol.strip().upper() for symbol in args.symbols]
+    else:
+        parser.error('Provide at least one symbol or use --all.')
+
     invalid_symbols = [symbol for symbol in symbols if not SYMBOL_PATTERN.fullmatch(symbol)]
     if invalid_symbols:
         parser.error(f'Invalid symbol(s): {", ".join(invalid_symbols)}')

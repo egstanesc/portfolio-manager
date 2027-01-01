@@ -25,7 +25,13 @@ The app never fetches market prices from an API. It reads daily adjusted closes 
 python3 scripts/update_portfolio_prices.py BTC ETH AAPL --years 5
 ```
 
-`--years` accepts `1`, `3`, or `5` and defaults to `5`. Use only the symbols in your portfolio; for example, `BTC-USD` can be used instead of `BTC` if that is the symbol entered in the app. The updater writes files with a `date,close,timestamp` header, and keeps each symbol's output separate. The `data/prices/` directory is Git-ignored because it contains locally downloaded data.
+To refresh every ticker that already has a CSV in `data/prices/`, run:
+
+```bash
+python3 scripts/update_portfolio_prices.py --all --years 5
+```
+
+`--years` accepts `1`, `3`, or `5` and defaults to `5`. When updating selected symbols, use only the symbols in your portfolio; for example, `BTC-USD` can be used instead of `BTC` if that is the symbol entered in the app. The updater writes files with a `date,close,timestamp` header, and keeps each symbol's output separate. The `data/prices/` directory is Git-ignored because it contains locally downloaded data.
 
 The updater contacts Yahoo Finance's chart endpoint when you run it; the app itself only reads the resulting CSV files. Yahoo Finance's endpoint is unofficial and availability or returned history may change. After updating files, click **Reload local prices** or reload the page. The app rereads the files on each page request.
 
